@@ -21,9 +21,10 @@ const input={players,slots:[{court:1,startTime:'18:00'},{court:1,startTime:'19:0
 let plan=[{court:1,startTime:'18:00',team1:[1,2],team2:[3,4]},{court:1,startTime:'19:00',team1:[5,6],team2:[7,8]}];
 const names=new Map(players.map(p=>[p.id,p.name]));
 window.savedCount=0;
+window.reviewCount=0;
 window.fetch=async(url,options)=>{if(url!=='/api/optimizer')throw Error('Unexpected request');const body=JSON.parse(options.body);
 if(body.action==='edit_context')return Response.json({matches:plan,players,locked:[],weights:input.weights,fingerprint:'fixture',...reviewPlan(plan,input)});
-if(body.action==='review_edit')return Response.json(reviewPlan(body.matches,input));
+if(body.action==='review_edit'){window.reviewCount++;return Response.json(reviewPlan(body.matches,input));}
 if(body.action==='save_edit'){const result=reviewPlan(body.matches,input);if(!result.valid)throw Error('Invalid save');plan=body.matches;window.savedCount++;return Response.json({ok:true});}
 throw Error('Unexpected action');};
 function App(){const [rows,setRows]=useState(proposalRows(plan,names));const [pending,setPending]=useState(false);
@@ -53,6 +54,7 @@ try {
   const evaluate=async expression=>{const result=await page('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));return result.result.value;};
   const until=async expression=>{for(let attempt=0;attempt<100;attempt++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,50));}throw Error('Timeout: '+expression);};
   const click=async label=>{await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes(${JSON.stringify(label)})).click()`);};
+  await page('Emulation.setDeviceMetricsOverride',{width:1200,height:1000,deviceScaleFactor:1,mobile:false});
   await page('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
   await until(`!!Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Redigér'))`);
   await click('Redigér');await until(`document.querySelectorAll('[data-plan-slot]').length===8`);
@@ -62,9 +64,27 @@ try {
   await page('Input.dispatchMouseEvent',{type:'mouseMoved',...to,button:'left',buttons:1});
   await page('Input.dispatchMouseEvent',{type:'mouseReleased',...to,button:'left',buttons:0,clickCount:1});
   await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 5')`);
+  assert.equal(await evaluate('window.reviewCount'),0,'dragging does not validate the draft');
   await click('Afslut redigering');await until(`!!document.querySelector('[role="alert"]')`);
   assert.equal(await evaluate('window.savedCount'),0);
   assert.equal(await evaluate(`document.querySelectorAll('[data-plan-slot].text-red-700').length`),2);
+  await click('Fortryd ændring');
+  await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 1')`);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Fortryd ændring')).disabled`),true,'undo survives failed validation and reaches original plan');
+  assert.equal(await evaluate(`document.querySelectorAll('[data-plan-slot].text-red-700').length`),0,'undo clears stale review');
+  await evaluate(`document.querySelector('[data-plan-slot="0:0:0"]').click()`);
+  await click('Fjern spiller');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Tom plads')`);
+  await evaluate(`document.querySelector('[data-plan-slot="0:0:1"]').click()`);
+  await click('Fjern spiller');await until(`document.querySelector('[data-plan-slot="0:0:1"]').textContent.includes('Tom plads')`);
+  await click('Fortryd ændring');await until(`document.querySelector('[data-plan-slot="0:0:1"]').textContent.includes('Player 2')`);
+  assert.equal(await evaluate(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Tom plads')`),true,'undo restores only the last change');
+  await evaluate(`document.querySelector('[data-plan-slot="0:0:0"]').click()`);
+  await evaluate(`(()=>{const select=document.querySelector('select[aria-label="Indsæt medlem fra medlemslisten"]');select.value='8';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 8')`);
+  await click('Fortryd ændring');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Tom plads')`);
+  await click('Fortryd ændring');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 1')`);
+  assert.equal(await evaluate('window.savedCount'),0,'removal and undo are local until validated save');
+  assert.equal(await evaluate('window.reviewCount'),1,'removal, insertion and undo never trigger extra validation');
   await click('Annuller');await click('Redigér');await until(`document.querySelectorAll('[data-plan-slot]').length===8`);
   await evaluate(`document.querySelector('[data-plan-slot="0:0:1"]').click()`);
   await evaluate(`document.querySelector('[data-plan-slot="1:0:1"]').click()`);
@@ -72,12 +92,18 @@ try {
   await page('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await page('Emulation.setTouchEmulationEnabled',{enabled:true});
   await click('Redigér');await until(`document.querySelectorAll('[data-plan-slot]').length===8`);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Fortryd ændring')).disabled`),true,'successful save clears undo history');
+  await evaluate(`document.querySelector('table[aria-label="Kampplan under redigering"]').scrollIntoView()`);
   const a=await point('0:0:0'),b=await point('1:0:0');
   await page('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,id:1}]});
   await page('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...b,id:1}]});
   await page('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 5')`);
-  console.log('PASS: desktop drag, mobile touch drag, tap-to-swap, invalid players red, invalid edits not saved, valid edits saved.');
+  await click('Fortryd ændring');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 1')`);
+  await evaluate(`document.querySelector('[data-plan-slot="0:0:0"]').click()`);
+  await click('Fjern spiller');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Tom plads')`);
+  await click('Fortryd ændring');await until(`document.querySelector('[data-plan-slot="0:0:0"]').textContent.includes('Player 1')`);
+  console.log('PASS: desktop/mobile drag, selected removal, member insertion, sequential undo, history after failed validation, reset after save, and valid/invalid saves.');
 } finally {
   if(socket)socket.close();
   if(browser)browser.kill();

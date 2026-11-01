@@ -5,9 +5,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { PlayerContact, type PlanContact } from '../components/player-contact';
 import type { ReplacementCandidate } from '../lib/replacement-candidates';
 
-export function FindReplacementButton({ candidates }: { candidates: (ReplacementCandidate & {contact: PlanContact})[] }) {
+export function FindReplacementButton({ candidates, children, className }: { candidates: (ReplacementCandidate & {contact: PlanContact})[]; children?:React.ReactNode; className?:string }) {
   return <Dialog>
-    <DialogTrigger asChild><Button variant="secondary">Find en afløser</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="secondary" className={className}>{children ?? 'Find en afløser'}</Button></DialogTrigger>
     <DialogContent className="max-h-[85dvh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>Find en afløser</DialogTitle>

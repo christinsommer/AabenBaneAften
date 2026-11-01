@@ -8,6 +8,16 @@ const match={court:1,startTime:'18:00',team1:[1,2],team2:[3,4]};
 const input=(extra={})=>({players:[p(1),p(2),p(3),p(4),p(5),p(6),p(7),p(8)],weights:algorithmWeightDefaults,history:[],locked:[],
   slots:[{court:1,startTime:'18:00'},{court:5,startTime:'18:30'},{court:1,startTime:'19:00'},{court:2,startTime:'20:00'},{court:5,startTime:'20:30'},{court:1,startTime:'21:00'}],...extra});
 
+test('removing a selected player affects only that occurrence and preserves the original for undo',()=>{
+ const original=editableMatches([match,{...match,startTime:'19:00',team1:[1,3],team2:[2,4]}]);
+ const removed=setPlayerSlot(original,{match:0,team:0,slot:0},null);
+ assert.equal(removed[0].teams[0][0],null);
+ assert.equal(removed[1].teams[0][0],1);
+ assert.equal(original[0].teams[0][0],1);
+ assert.equal(reviewPlan(proposedMatches(removed),input()).valid,false,'incomplete match cannot be saved');
+ assert.equal(reviewPlan(proposedMatches(removed),input({locked:[match]})).valid,false,'locked match remains protected');
+});
+
 test('two singles can merge into a double, leaving a removable empty court',()=>{
   const singles=[{court:5,startTime:'20:30',team1:[1],team2:[2]},{court:6,startTime:'20:30',team1:[3],team2:[4]}];
   const data=input({players:[1,2,3,4].map(id=>p(id,{availability:['20:30']})),slots:singles.map(({court,startTime})=>({court,startTime}))});

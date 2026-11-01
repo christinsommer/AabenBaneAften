@@ -1,6 +1,7 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
+import {ArrowLeft, UserMinus} from 'lucide-react';
 import {Button} from '../components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '../components/ui/card';
 import type {PlanContact} from '../components/player-contact';
@@ -20,6 +21,7 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
 }) {
   const [context, setContext] = useState<EditContext | null>(null);
   const [draft, setDraft] = useState<EditableMatch[] | null>(null);
+  const [history, setHistory] = useState<EditableMatch[][]>([]);
   const [editing, setEditing] = useState(false);
   const [working, setWorking] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
@@ -55,6 +57,7 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
     try {
       const loaded = await request<EditContext>('edit_context');
       setContext(loaded); setDraft(editableMatches(loaded.matches)); setReview(loaded); setEditing(true);
+      setHistory([]); setSelected(null);
     } catch (e) {setError(e instanceof Error ? e.message : 'Redigeringen kunne ikke startes.');}
     finally {setWorking(false);}
   }
@@ -68,13 +71,24 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
       if (!checked.valid) return;
       await request('save_edit', {matches, fingerprint:context.fingerprint});
       await refresh();
-      setDraft(null); setContext(null); setReview(null);
+      setDraft(null); setContext(null); setReview(null); setHistory([]);
     } catch (e) {setError(e instanceof Error ? e.message : 'Ændringerne kunne ikke gemmes.');}
     finally {setWorking(false);}
   }
+  function changeDraft(next: EditableMatch[]) {
+    if (!draft || busy || working || JSON.stringify(next) === JSON.stringify(draft)) return;
+    setHistory(previous => [...previous, structuredClone(draft)]);
+    setDraft(next); setReview(null); setSelected(null); setOver(null); setError('');
+  }
+  function undo() {
+    if (busy || working || !history.length) return;
+    setDraft(history[history.length-1]); setHistory(previous => previous.slice(0,-1));
+    setEditing(true); setReview(null); setSelected(null); setOver(null); setError('');
+    drag.current=null; ignoreClick.current=false;
+  }
   function swap(from: PlayerSlot, to: PlayerSlot) {
     if (!draft || locked(from.match) || locked(to.match) || slotKey(from) === slotKey(to)) return;
-    setDraft(swapPlayerSlots(draft, from, to)); setReview(null); setSelected(null); setOver(null);
+    changeDraft(swapPlayerSlots(draft, from, to));
   }
   function pick(slot: PlayerSlot) {
     if (!draft || locked(slot.match)) return;
@@ -84,7 +98,7 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
   }
   function replaceSelected(playerId: number | null) {
     if (!draft || !selected || locked(selected.match)) return;
-    setDraft(setPlayerSlot(draft,selected,playerId)); setReview(null); setSelected(null); setOver(null); setError('');
+    changeDraft(setPlayerSlot(draft,selected,playerId));
   }
   function targetAt(x: number, y: number): PlayerSlot | null {
     const element = document.elementFromPoint(x,y)?.closest('[data-plan-slot]');
@@ -99,15 +113,26 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
         onClick={() => void (editing ? finish() : begin())}>
         {working ? 'Kontrollerer…' : editing ? 'Afslut redigering og kontrollér' : draft ? 'Ret kampplanen igen' : 'Redigér kampplan'}
       </Button>
+      {draft && <Button type="button" variant="outline" disabled={busy || working || !history.length}
+        title="Fortryd den seneste ændring" onClick={undo}>
+        <ArrowLeft aria-hidden="true" className="h-4 w-4"/>Fortryd ændring
+      </Button>}
+      {editing && draft && <Button type="button" variant="outline"
+        disabled={busy || working || !selected || locked(selected.match) || draft[selected.match].teams[selected.team][selected.slot] === null}
+        onClick={()=>replaceSelected(null)}>
+        <UserMinus aria-hidden="true" className="h-4 w-4"/>Fjern spiller
+      </Button>}
       {draft && <Button type="button" variant="outline" disabled={working} onClick={() => {
-        setDraft(null); setContext(null); setReview(null); setEditing(false); setSelected(null); setError('');
+        setDraft(null); setContext(null); setReview(null); setEditing(false); setSelected(null); setError(''); setHistory([]); setOver(null);
+        drag.current=null; ignoreClick.current=false;
       }}>Annuller ændringer</Button>}
     </div>
     {event.status !== 'draft' && <p className="text-sm text-slate-600">Kun kladder kan redigeres.</p>}
     {isOpen && <p className="text-sm text-slate-600">Luk tilmeldingen før redigering.</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {editing && <p className="text-sm text-slate-600">Træk en spiller hen på en anden for at bytte plads, eller hen på et tomt felt for at flytte. Du kan også trykke på spilleren og derefter på destinationen, også med tastatur. Låste kampe kan ikke flyttes. Ændringer gemmes først efter kontrol.</p>}
-    {editing && <p className="text-sm text-slate-600">Vælg en plads for at fjerne spilleren eller indsætte et medlem fra medlemslisten. Medlemmer uden tilmelding kan også vælges; der oprettes ikke en tilmelding. Helt tomme kampe fjernes ved gemning, så banen bliver ledig.</p>}
+    {editing && <p className="text-sm text-slate-600">Vælg en spiller og tryk “Fjern spiller” øverst for kun at fjerne spilleren fra den valgte kamp. Vælg en plads for at indsætte et medlem fra medlemslisten. Medlemmer uden tilmelding kan også vælges; der oprettes ikke en tilmelding. Helt tomme kampe fjernes ved gemning, så banen bliver ledig.</p>}
+    {draft && <p role="status" className="text-sm text-slate-600">{history.length ? `${history.length} ${history.length===1?'ændring kan':'ændringer kan'} fortrydes, én ad gangen.` : 'Ingen ændringer at fortryde.'} Historikken gælder denne redigering og nulstilles ved gemning eller annullering.</p>}
     {editing && selected && draft && <div className="flex flex-wrap items-end gap-2 rounded border p-3">
       <label className="grid min-w-0 flex-1 gap-1 text-sm">Indsæt medlem på bane {draft[selected.match].court}, kl. {draft[selected.match].startTime}, hold {selected.team+1}, plads {selected.slot+1}
         <select aria-label="Indsæt medlem fra medlemslisten" className="min-w-0 rounded border bg-white p-2" value="" disabled={working} onChange={e=>{if(e.target.value)replaceSelected(Number(e.target.value));}}>
@@ -115,7 +140,6 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
           {[...(context?.players??[])].sort((a,b)=>a.name.localeCompare(b.name,'da')).map(p=><option key={p.id} value={p.id}>{p.name} ({p.memberNo}){p.registered?'':' – ikke tilmeldt'}</option>)}
         </select>
       </label>
-      <Button type="button" variant="outline" disabled={working || draft[selected.match].teams[selected.team][selected.slot] === null} onClick={()=>replaceSelected(null)}>Fjern spiller fra kampen</Button>
       <Button type="button" variant="outline" disabled={working} onClick={()=>setSelected(null)}>Fravælg plads</Button>
     </div>}
     {!draft ? <ImportedPlanTable contacts={contacts} rows={rows} scores={scores} distanceNames={distanceNames} /> : <Card className="gap-2 border-[#dce9e1] py-3">
@@ -149,7 +173,6 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
                     if (!drag.current) return;
                     if (Math.hypot(e.clientX-drag.current.x,e.clientY-drag.current.y) > 6) drag.current.moved = true;
                     if (!drag.current.moved) return;
-                    setSelected(drag.current.source);
                     const target = targetAt(e.clientX,e.clientY); setOver(target && !locked(target.match) ? slotKey(target) : null);
                     if (e.clientY < 70) window.scrollBy(0,-20);
                     else if (e.clientY > window.innerHeight-70) window.scrollBy(0,20);

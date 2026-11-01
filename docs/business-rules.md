@@ -72,6 +72,8 @@ Calculation creates a draft; publication is explicit. The durable calculation fl
 
 Manual editing operates on eligible drafts with registration closed. Dragging or selecting a player and destination supports moves/swaps. Locked matches cannot be moved. Server review checks the result, calculates scores, and refuses conflicting or invalid saves. The reviewed partner-distance exception is highlighted separately from violations. The solver is not called for manual edits.
 
+Select a player and use **Fjern spiller** in the editor toolbar to clear only that place in that match; other appearances, membership, and registration remain unchanged. **Fortryd ændring** (back arrow) reverses one move, swap, insertion, or removal at a time. These edits and undo are local and do not run plan validation; validation runs only when Admin attempts to save using **Afslut redigering og kontrollér**. Selection alone and unchanged assignments do not create history entries. History stays available after failed validation or a failed save and resets after successful saving or **Annuller ændringer**. It is local to the current editor session, not persisted across a page reload. Incomplete matches must be repaired before saving; completely empty matches are removed by the existing save flow, and locked matches remain protected.
+
 Changing schedule settings, signups, or exclusion lists does not silently rewrite existing plans. See [background jobs](optimizer-background-jobs.md) for conflicts and warnings during calculation.
 
 ## Finding a replacement

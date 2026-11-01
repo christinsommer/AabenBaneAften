@@ -42,6 +42,13 @@ import { levelScore } from '../lib/ranking';
 import { RankingField } from '../components/ranking-field';
 import {
   CalendarDays,
+  CalendarX2,
+  ChevronRight,
+  ChevronDown,
+  Info,
+  UserRound,
+  X,
+  BookOpen,
   Check,
   Clock3,
   Download,
@@ -460,19 +467,19 @@ function Disclaimer() {
   );
 }
 
-function RulesDialog({ light = false, login = false }: { light?: boolean; login?: boolean }) {
+function RulesDialog({ light = false, login = false, children, className }: { light?: boolean; login?: boolean; children?:React.ReactNode; className?:string }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
         <Button
           variant="outline"
           className={
-            login ? "login-rules" : light
+            className ?? (login ? "login-rules" : light
               ? "mt-7 border-white/50 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-              : "border-[#aebbd0] text-[#13375e]"
+              : "border-[#aebbd0] text-[#13375e]")
           }
         >
-          {login ? <><FileText aria-hidden="true" className="login-rules-icon"/><span><strong>Forklaring og regler</strong><small>Læs mere om Åben Bane, spilleregler og hvordan du kommer i gang.</small></span><span aria-hidden="true">›</span></> : "Forklaring og regler"}
+          {children ?? (login ? <><FileText aria-hidden="true" className="login-rules-icon"/><span><strong>Forklaring og regler</strong><small>Læs mere om Åben Bane, spilleregler og hvordan du kommer i gang.</small></span><span aria-hidden="true">›</span></> : "Forklaring og regler")}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
@@ -495,7 +502,7 @@ function RulesDialog({ light = false, login = false }: { light?: boolean; login?
   );
 }
 
-function WaitlistDialog({ items, matches, userMatches, userLevel }: any) {
+function WaitlistDialog({ items, matches, userMatches, userLevel, children, className }: any) {
   const possibleFor = (match: any) =>
     possibleReplacements(items, matches, match, userLevel);
   return (
@@ -503,10 +510,9 @@ function WaitlistDialog({ items, matches, userMatches, userLevel }: any) {
       <DialogTrigger asChild>
         <Button
           variant="outline"
-          className="mt-7 border-white/50 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+          className={className ?? "mt-7 border-white/50 bg-white/10 text-white hover:bg-white/20 hover:text-white"}
         >
-          <Users className="mr-2 h-4 w-4" />
-          Se venteliste ({items.length})
+          {children ?? <><Users className="mr-2 h-4 w-4" />Se venteliste ({items.length})</>}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-xl">
@@ -599,6 +605,38 @@ function WaitlistPlayer({ player, compact = false }: any) {
   );
 }
 
+function MemberHeader({user,act,busy,openProfile=false,subtitle}:{user:any;act:AppAction;busy:boolean;openProfile?:boolean;subtitle?:string}) {
+  const [profileOpen,setProfileOpen]=useState(openProfile);
+  useEffect(()=>{if(openProfile)setProfileOpen(true);},[openProfile]);
+  return <header className="member-header"><div className="member-header-inner">
+    <div className="member-brand"><img src="/brand/icon-192.png" alt="" width="64" height="64"/><div><p>Åben Bane</p>{subtitle&&<small>{subtitle}</small>}</div></div>
+    <div className="member-header-actions">
+    <Button type="button" variant="ghost" size="icon" className="member-profile-button" aria-label="Log ud" title="Log ud" disabled={busy} onClick={()=>act({action:'logout'})}><LogOut aria-hidden="true"/></Button>
+    <div className="member-profile-control">
+    <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
+      <DialogTrigger asChild><Button type="button" variant="ghost" size="icon" className="member-profile-button" aria-label="Åbn profil"><UserRound aria-hidden="true"/></Button></DialogTrigger>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Din profil</DialogTitle><DialogDescription>Ret dine oplysninger, kontaktindstillinger og login.</DialogDescription></DialogHeader>
+        <ProfilePanel key={user.id} user={user} act={act} busy={busy}/>
+        <Button variant="outline" disabled={busy} onClick={()=>act({action:'logout'})}><LogOut aria-hidden="true"/>Log ud</Button>
+      </DialogContent>
+    </Dialog>
+    <span className="member-greeting">Hej {user.firstName || user.name?.split(' ')[0]}</span>
+    </div>
+    </div>
+  </div></header>;
+}
+
+function SignupInfo({title,children}:{title:string;children:React.ReactNode}) {
+  return <Dialog><DialogTrigger asChild><button type="button" className="signup-info" aria-label={title}><Info aria-hidden="true"/></button></DialogTrigger>
+    <DialogContent><DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription asChild><div className="space-y-3">{children}</div></DialogDescription></DialogHeader></DialogContent>
+  </Dialog>;
+}
+
+function SignupDeadline({event}:{event:any}) {
+  return <div className="signup-deadline"><Clock3 aria-hidden="true"/><div><span>Tilmeldingsfrist{Date.now()>Date.parse(event.registrationClosesAt)?' var':''}:</span><strong>{deadlineLabel(event.registrationClosesAt)}</strong>
+    {event.registrationOverride!=='auto'&&<small>{event.registrationOverride==='open'?'Åben efter administratorens beslutning':'Lukket af administratoren'}</small>}</div></div>;
+}
+
 function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }: any) {
   const userMatches = data.matches.filter((m: any) =>
     JSON.parse(m.playerIds).includes(data.user.id),
@@ -609,37 +647,9 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
   const showReminder =
     userMatches.length > 0 && now >= reminderStart && now <= reminderEnd;
   return (
-    <main className="min-h-screen bg-[#f4f6fa]">
-      <header className="sticky top-0 z-20 border-b border-[#dce9e1] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-2 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <img
-              src="/brand/icon-192.png"
-              alt="Åben Bane"
-              className="h-11 w-11 rounded-xl object-cover"
-            />
-            <div>
-              <p className="font-bold leading-tight">Åben Bane</p>
-              <p className="text-xs text-slate-500">
-                {niceDate(data.event.date)}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm font-medium sm:block">
-              {data.user.name}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => act({ action: "logout" })}
-            >
-              <LogOut className="h-5 w-5" />
-            </Button>
-          </div>
-        </div>
-      </header>
-      <div className="mx-auto max-w-7xl px-2 py-6 sm:px-6 sm:py-9">
+    <main className="member-app min-h-screen">
+      <MemberHeader user={data.user} act={act} busy={busy} openProfile={openProfile} subtitle={niceDate(data.event.date)} />
+      <div className="member-shell mx-auto max-w-7xl">
         {error && (
           <p className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
             {error}
@@ -657,7 +667,41 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
             .
           </p>
         )}
-        <section className="mb-6 grid gap-4 lg:grid-cols-[1.45fr_.55fr]">
+        <Tabs defaultValue={typeof window !== 'undefined' && planLink(window.location.search).open ? 'plan' : userMatches.length ? "plan" : "signup"}>
+          <TabsList className="member-tabs">
+            <TabsTrigger value="signup" className="px-3 py-2">
+              <CalendarDays className="mr-2 h-4 w-4" />
+              Tilmelding
+            </TabsTrigger>
+            <TabsTrigger value="plan" className="px-3 py-2">
+              <Trophy className="mr-2 h-4 w-4" />
+              Kampplan
+            </TabsTrigger>
+            {data.user.role === "admin" && (
+              <TabsTrigger value="admin" className="px-3 py-2">
+                <ShieldCheck className="mr-2 h-4 w-4" />
+                Admin
+                <CrReviewCount players={data.players} />
+              </TabsTrigger>
+            )}
+            {data.user.isSuperAdmin&&<TabsTrigger value="superadmin">SuperAdmin</TabsTrigger>}
+          </TabsList>
+          {data.user.isSuperAdmin&&<TabsContent value="superadmin"><SuperAdminPanel data={data} act={act} busy={busy}/></TabsContent>}
+          <TabsContent value="signup" className="space-y-4">
+            {data.user.birthYear==null&&<BirthYearReminder act={act} busy={busy}/>}
+            <SignupPanel key={`${data.event.id}:${JSON.stringify(data.times)}`} data={data} act={act} busy={busy} />
+            <CalendarList dates={data.calendarDates ?? []} currentId={data.event.id} />
+          </TabsContent>
+          <TabsContent value="plan">
+            <PlanPanel data={data} userMatches={userMatches} act={act} busy={busy} />
+          </TabsContent>
+          {data.user.role === "admin" && (
+            <TabsContent value="admin">
+              <AdminPanel data={data} act={act} busy={busy} refresh={refresh} refreshing={refreshing} />
+            </TabsContent>
+          )}
+        </Tabs>
+        <details className="member-round-details"><summary>Spillerunde, frist og regler <ChevronDown aria-hidden="true"/></summary>        <section className="mb-6 grid gap-4 lg:grid-cols-[1.45fr_.55fr]">
           <div className="rounded-3xl bg-[#13375e] p-6 text-white shadow-lg sm:p-8">
             <p className="text-sm font-bold uppercase tracking-[.18em] text-[#c2c9db]">
               {data.event.testActive ? "Spillerunde til test" : "Næste spilledag"}
@@ -724,47 +768,7 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
             </CardContent>
           </Card>
         </section>
-        <Tabs defaultValue={typeof window !== 'undefined' && planLink(window.location.search).open ? 'plan' : openProfile ? "profile" : userMatches.length ? "plan" : "signup"}>
-          <TabsList className="mb-6 h-auto w-full justify-start gap-1 overflow-x-auto rounded-2xl bg-white p-1.5 shadow-sm">
-            <TabsTrigger value="signup" className="px-3 py-2">
-              <CalendarDays className="mr-2 h-4 w-4" />
-              Tilmeldinger
-            </TabsTrigger>
-            <TabsTrigger value="plan" className="px-3 py-2">
-              <Trophy className="mr-2 h-4 w-4" />
-              Kampplan
-            </TabsTrigger>
-            <TabsTrigger value="profile" className="px-3 py-2">
-              <Settings className="mr-2 h-4 w-4" />
-              Profil
-            </TabsTrigger>
-            {data.user.role === "admin" && (
-              <TabsTrigger value="admin" className="px-3 py-2">
-                <ShieldCheck className="mr-2 h-4 w-4" />
-                Admin
-                <CrReviewCount players={data.players} />
-              </TabsTrigger>
-            )}
-            {data.user.isSuperAdmin&&<TabsTrigger value="superadmin">SuperAdmin</TabsTrigger>}
-          </TabsList>
-          {data.user.isSuperAdmin&&<TabsContent value="superadmin"><SuperAdminPanel data={data} act={act} busy={busy}/></TabsContent>}
-          <TabsContent value="signup" className="space-y-4">
-            {data.user.birthYear==null&&<BirthYearReminder act={act} busy={busy}/>}
-            <SignupPanel key={`${data.event.id}:${JSON.stringify(data.times)}`} data={data} act={act} busy={busy} />
-            <CalendarList dates={data.calendarDates ?? []} currentId={data.event.id} />
-          </TabsContent>
-          <TabsContent value="plan">
-            <PlanPanel data={data} userMatches={userMatches} act={act} busy={busy} />
-          </TabsContent>
-          <TabsContent value="profile">
-            <ProfilePanel key={data.user.id} user={data.user} act={act} busy={busy} />
-          </TabsContent>
-          {data.user.role === "admin" && (
-            <TabsContent value="admin">
-              <AdminPanel data={data} act={act} busy={busy} refresh={refresh} refreshing={refreshing} />
-            </TabsContent>
-          )}
-        </Tabs>
+</details>
         <InstallApp />
         <Disclaimer />
       </div>
@@ -822,13 +826,13 @@ function EmptyCalendarDashboard({data,act,busy,error,openProfile}: {
   data:{user:MemberProfile & {id:number;role:string;isSuperAdmin?:boolean};calendarDates:CalendarDate[];players?:MemberProfile[]};
   act:AppAction;busy:boolean;error:string;openProfile:boolean;
 }) {
-  return <main className="min-h-screen bg-[#f4f6fa] px-2 py-8 sm:px-4">
-    <div className="mx-auto max-w-5xl space-y-5">
+  return <main className="member-app min-h-screen"><MemberHeader user={data.user} act={act} busy={busy} openProfile={openProfile} />
+    <div className="mx-auto max-w-5xl space-y-5 px-3 py-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Åben Bane</h1><Button variant="outline" onClick={()=>act({action:"logout"})}><LogOut className="mr-2 h-4 w-4"/>Log ud</Button></div>
       <p className="rounded-xl bg-white p-4">Der er ingen kommende spilledage på listen. Administratoren skal tilføje flere datoer. Du kan stadig ændre din profil.</p>
       {error&&<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-700">{error}</p>}
-      <Tabs defaultValue={openProfile?"profile":"dates"}>
-        <TabsList><TabsTrigger value="dates"><CalendarDays className="mr-2 h-4 w-4"/>Tilmeldinger</TabsTrigger><TabsTrigger value="profile"><Settings className="mr-2 h-4 w-4"/>Profil</TabsTrigger>{data.user.role==="admin" && <TabsTrigger value="members">Admin · Medlemmer<CrReviewCount players={data.players}/></TabsTrigger>}{data.user.role==='admin'&&<><TabsTrigger value="privacy" className="h-auto flex-col gap-1 py-2"><span>Privatliv & inaktive profiler</span><PrivacyBadge/></TabsTrigger><TabsTrigger value="newsletter">Nyhedsmails</TabsTrigger></>}{data.user.isSuperAdmin&&<TabsTrigger value="superadmin">SuperAdmin</TabsTrigger>}</TabsList>{data.user.isSuperAdmin&&<TabsContent value="superadmin"><SuperAdminPanel data={data} act={act} busy={busy}/></TabsContent>}{data.user.role==='admin'&&<><TabsContent value="privacy"><PrivacyAdmin/></TabsContent><TabsContent value="newsletter"><PrivacyAdmin mode="newsletter"/></TabsContent></>}
+      <Tabs defaultValue="dates">
+        <TabsList><TabsTrigger value="dates"><CalendarDays className="mr-2 h-4 w-4"/>Tilmeldinger</TabsTrigger>{data.user.role==="admin" && <TabsTrigger value="members">Admin · Medlemmer<CrReviewCount players={data.players}/></TabsTrigger>}{data.user.role==='admin'&&<><TabsTrigger value="privacy" className="h-auto flex-col gap-1 py-2"><span>Privatliv & inaktive profiler</span><PrivacyBadge/></TabsTrigger><TabsTrigger value="newsletter">Nyhedsmails</TabsTrigger></>}{data.user.isSuperAdmin&&<TabsTrigger value="superadmin">SuperAdmin</TabsTrigger>}</TabsList>{data.user.isSuperAdmin&&<TabsContent value="superadmin"><SuperAdminPanel data={data} act={act} busy={busy}/></TabsContent>}{data.user.role==='admin'&&<><TabsContent value="privacy"><PrivacyAdmin/></TabsContent><TabsContent value="newsletter"><PrivacyAdmin mode="newsletter"/></TabsContent></>}
         <TabsContent value="dates">{data.user.birthYear==null&&<BirthYearReminder act={act} busy={busy}/>}<CalendarList dates={data.calendarDates}/></TabsContent>
         <TabsContent value="profile"><ProfilePanel user={data.user} act={act} busy={busy}/></TabsContent>
         {data.user.role==="admin" && <TabsContent value="members"><CalendarList dates={data.calendarDates} act={act} busy={busy}/><MembersPanel data={data} act={act} busy={busy}/></TabsContent>}
@@ -1115,90 +1119,49 @@ function SignupPanel({ data, act, busy }: any) {
       );
     }
   }
-  return (
-    <div className="grid items-start gap-4 lg:grid-cols-[1.25fr_.75fr]">
-      <Card className="gap-3 border-[#dce9e1] py-4">
-        <CardHeader className="gap-1 px-4">
-          <CardTitle>Dine spilleønsker</CardTitle>
-          <CardDescription>
-            Vælg 1-3 timer; vælg ALLE mulige tidspunkter du kan; tryk "Gem mine ønsker". Du skal vælge mindst 2 tider for 1 time, 4 tider for 2 timer og 6 tider for 3 timer. Der skal også være nok tider uden overlap til dine ønskede timer.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-4">
-          {data.event.planningInProgress && <p role="status" className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 font-medium text-[#13375e]">{planningMessage}</p>}
-          <div className="mb-4">
-            <h3 className="text-base font-semibold">Hvor mange timer?</h3>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {[1,2,3].map(value => <button
-                key={value}
-                disabled={!canChangeWishes}
-                aria-pressed={hours === value}
-                onClick={() => {
-                  setSaved(false);
-                  setRemoved(false);
-                  setHours(value);
-                }}
-                className={`min-h-11 rounded-lg border px-2 py-2 text-center text-sm disabled:cursor-not-allowed disabled:opacity-55 ${hours === value ? "border-[#13375e] bg-[#f0f3f8]" : "border-slate-200"}`}
-              >
-                <strong>{value} {value === 1 ? "time" : "timer"}</strong>
-
-              </button>)}
-            </div>
-          </div>
-          <h3 className="mb-2 text-base font-semibold">Hvornår kan du spille?</h3>
-          <div className="space-y-3">
-            {[
-              {
-                title: "Start på hel time",
-                subtitle: `Bane ${(data.courtOrder?.whole ?? []).join(', ')}`,
-                times: data.times.filter((time: string) => !time.endsWith(":30")),
-              },
-              {
-                title: "Start på halv time",
-                subtitle: `Bane ${(data.courtOrder?.half ?? []).join(', ')}`,
-                times: data.times.filter((time: string) => time.endsWith(":30")),
-              },
-            ].filter(group=>group.times.length>0).map((group) => (
-              <section key={group.title}>
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
-                  <h3 className="text-sm font-semibold text-slate-950">{group.title}</h3>
-                  <p className="text-sm text-slate-500">{group.subtitle}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {group.times.map((t: string) => (
-                    <label
-                      key={t}
-                      className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 ${canChangeWishes ? "cursor-pointer" : "cursor-not-allowed"} ${selected.includes(t) ? "border-[#13375e] bg-[#f0f3f8]" : "border-slate-200"}`}
-                    >
-                      <Checkbox
-                        disabled={!canChangeWishes}
-                        checked={selected.includes(t)}
-                        onCheckedChange={(yes) => {
-                          setSaved(false);
-                          setRemoved(false);
-                          setSelected(
-                            yes
-                              ? [...selected, t]
-                              : selected.filter((x) => x !== t),
-                          );
-                        }}
-                      />
-                      <strong className="text-sm">{playTimeLabel(t)}</strong>
-                    </label>
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-          <p className="mt-4 text-sm text-slate-600">Når du gemmer, vælges tilgængelige mellemliggende tider automatisk, hvis du har valgt to timer i træk.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {!editingWishes && <Button disabled={busy || !canChoose} className="bg-[#13375e]" onClick={() => {setEditingWishes(true);setSaved(false);setSelectionError(null);}}>Ret mine ønsker</Button>}
+  const savedWishes = !!current && current.status !== 'cancelled' && current.nHours > 0 && !editingWishes;
+  const ownMatches = (data.matches ?? []).filter((match:any)=>JSON.parse(match.playerIds).includes(data.user?.id));
+  const hasPublishedMatch = data.event.status==='published' && (ownMatches.length>0 || (data.importedMatches??[]).some((row:Record<string,unknown>)=>isPlayersImportedMatch(row,data.user?.name??'')));
+  const membersList = <details className="signup-members"><summary><Users aria-hidden="true"/><strong>Se tilmeldte ({registeredMembers.length})</strong><ChevronDown aria-hidden="true"/></summary>
+    {registeredMembers.length ? <ul>{registeredMembers.map(member=><li key={member.id}>{member.name}</li>)}</ul> : <p>Ingen medlemmer er tilmeldt endnu.</p>}
+  </details>;
+  if(hasPublishedMatch) return <section className="signup-layout"><div className="signup-card signup-published">
+    <div className="signup-heading"><span className="signup-heading-icon"><CalendarX2 aria-hidden="true"/></span><h2>AFBUD</h2><SignupInfo title="Afbud efter kampplan"><p>Din plads fjernes ikke automatisk. Aftal en afløser, og brug de eksisterende funktioner under Kampplan.</p></SignupInfo></div>
+    <p>Kampplanen er klar. Hvis du ikke kan spille, så følg disse trin:</p>
+    {data.event.planningInProgress&&<p role="status" className="signup-notice">{planningMessage}</p>}
+    <WaitlistDialog items={data.waitlist??[]} matches={data.matches??[]} userMatches={ownMatches} userLevel={data.user?.selfLevel} className="signup-step">
+      <span className="signup-step-number">1</span><span><strong>Se ventelisten</strong><small>Tjek, om der er spillere på ventelisten, der kan overtage din tid.</small></span><ChevronRight aria-hidden="true"/>
+    </WaitlistDialog>
+    <FindReplacementButton candidates={data.replacements??[]} className="signup-step"><span className="signup-step-number">2</span><span><strong>Find en afløser</strong><small>Find en ledig spiller, som har ønsket flere timer.</small></span><ChevronRight aria-hidden="true"/></FindReplacementButton>
+    <RulesDialog className="signup-primary"><BookOpen aria-hidden="true"/>Se, hvordan du gør<ChevronRight aria-hidden="true"/></RulesDialog>
+    <div className="signup-court-art" aria-hidden="true"/>
+  </div><div className="signup-secondary">{membersList}</div></section>;
+  return <section className="signup-layout">
+    <div className={'signup-card '+(savedWishes?'signup-saved':'signup-editor')}>
+      {savedWishes ? <>
+        <div className="signup-success"><span><Check aria-hidden="true"/></span><div><h2>{current.status==='waitlist'?'DU ER PÅ VENTELISTE':'DU ER TILMELDT'}</h2><p>Dine spilleønsker er gemt.</p></div></div>
+        {data.event.planningInProgress&&<p role="status" className="signup-notice">{planningMessage}</p>}
+        <div className="signup-summary-row"><Clock3 aria-hidden="true"/><div><span>Antal timer</span><strong>{current.nHours} {current.nHours===1?'time':'timer'}</strong></div></div>
+        <div className="signup-summary-row"><CalendarDays aria-hidden="true"/><div><h3>Dine valgte tider</h3><ul className="signup-selected-times" tabIndex={0} aria-label="Dine valgte tider">{[...(current.szPossible??[])].sort().map((time:string)=><li key={time}>{playTimeLabel(time)}</li>)}</ul></div></div>
+        <SignupDeadline event={data.event}/>
+        <Button className="signup-primary" disabled={busy||!canChoose} onClick={()=>{setEditingWishes(true);setSaved(false);setSelectionError(null);}}><Pencil aria-hidden="true"/>Ret mine ønsker<ChevronRight aria-hidden="true"/></Button>
+        <Button variant="outline" className="signup-cancel" disabled={busy||!canEdit} onClick={removeSignup}><X aria-hidden="true"/>Meld afbud<ChevronRight aria-hidden="true"/></Button>
+      </> : <>
+        <div className="signup-heading"><span className="signup-heading-icon"><CalendarDays aria-hidden="true"/></span><h2>TILMELDING</h2><SignupInfo title="Om dine spilleønsker"><p>Vælg 1–3 timer og alle de tidspunkter, hvor du kan spille. Gem derefter dine ønsker.</p><p>Vælger du to timer i træk, medtages tilgængelige mellemliggende tider automatisk.</p></SignupInfo></div>
+        {data.event.planningInProgress&&<p role="status" className="signup-notice">{planningMessage}</p>}
+        {removed&&<p role="status" className="signup-notice">Dine ønsker er fjernet. Din status er Afbud.</p>}
+        <fieldset className="signup-hours"><legend>Vælg antal timer</legend><div>{[1,2,3].map(value=><button type="button" key={value} disabled={!canChangeWishes} aria-pressed={hours===value} onClick={()=>{setSaved(false);setRemoved(false);setHours(value);}}><span className="signup-hour-marker">{hours===value&&<Check aria-hidden="true"/>}</span><strong>{value} {value===1?'time':'timer'}</strong></button>)}</div></fieldset>
+        <div className="signup-times-heading"><h3>Vælg de tider, du kan spille</h3><SignupInfo title="Sådan vælger du tider"><p>Vælg mindst 2 tider for 1 time, 4 tider for 2 timer og 6 tider for 3 timer. Der skal også være nok tider uden overlap til dine ønskede timer.</p><p>Baner ved hele timer: {(data.courtOrder?.whole??[]).join(', ')}. Baner ved halve timer: {(data.courtOrder?.half??[]).join(', ')}.</p></SignupInfo></div>
+        <div className="signup-times" role="group" aria-label="Mulige spilletider i tidsrækkefølge" tabIndex={0}>
+          {[...data.times].sort().map((time:string)=><label key={time} className={selected.includes(time)?'is-selected':''}><Checkbox disabled={!canChangeWishes} checked={selected.includes(time)} onCheckedChange={yes=>{setSaved(false);setRemoved(false);setSelected(yes?[...selected,time]:selected.filter(value=>value!==time));}}/><strong>{playTimeLabel(time)}</strong></label>)}
+        </div>
+        <div className="signup-save-area"><SignupDeadline event={data.event}/>
             <AlertDialog open={confirmOpen} onOpenChange={open => { if (!confirmPending.current) { setSelectionError(open ? signupSelectionError(selected, hours) : null); setConfirmOpen(open); setConfirmError(''); } }}>
             {editingWishes && <AlertDialogTrigger asChild><Button
               disabled={busy || !canEdit}
-              className="bg-[#13375e]"
+              className="signup-primary signup-save"
             >
-              {busy ? "Gemmer…" : "Gem mine ønsker"}
+              {busy ? "Gemmer…" : "Gem mine ønsker"}<ChevronRight aria-hidden="true"/>
             </Button></AlertDialogTrigger>}
             <AlertDialogContent onEscapeKeyDown={event => { if (confirmPending.current) event.preventDefault(); }}>
               <AlertDialogHeader>
@@ -1212,48 +1175,16 @@ function SignupPanel({ data, act, busy }: any) {
               </AlertDialogFooter>
             </AlertDialogContent>
             </AlertDialog>
-              <Button
-                disabled={busy || !canEdit}
-                variant="outline"
-                onClick={removeSignup}
-              >
-                Fjern mine ønsker
-              </Button>
-              {now > Date.parse(data.event.registrationClosesAt) && <Button
-                variant="outline" disabled={busy || !canJoinWaitlist} onClick={() => void joinWaitlist()}
-              >Sæt mig på venteliste</Button>}
-          </div>
-          {saved && (
-            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#13375e]">
-              <Check className="h-4 w-4" />
-              Dine ønsker er gemt.
-            </p>
-          )}
-          {removed && (
-            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#13375e]">
-              <Check className="h-4 w-4" />
-              Dine ønsker er fjernet. Din status er Afbud.
-            </p>
-          )}
-          {!saved && !removed && current && (
-            <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#13375e]">
-              <Check className="h-4 w-4" />
-              {current.status === 'cancelled' ? 'Din status er Afbud.' : current.nHours === 0 ? "Du har valgt ikke at spille." : `Du er ${current.status === "waitlist" ? "på venteliste" : "tilmeldt"}.`}
-              {current.status !== 'cancelled' && !editingWishes && ' Dine gemte ønsker vises ovenfor.'}
-            </p>
-          )}
-          {wishesChanged && <p role="status" className="mt-2 text-sm font-medium text-amber-800">Dine ændringer er ikke gemt. {canEdit ? 'Tryk på “Gem mine ønsker” for at gemme dem.' : canJoinWaitlist ? 'Tryk på “Sæt mig på venteliste” for at gemme dem.' : 'Tilmeldingen er lukket.'}</p>}
-          <section className="mt-6 border-t border-slate-200 pt-4" aria-label="Tilmeldte medlemmer">
-            <h3 className="mb-1 text-base font-semibold">Tilmeldte til denne spillerunde ({registeredMembers.length})</h3>
-            <p className="mt-1 text-sm text-slate-600">Se, hvem der har tilmeldt sig. Listen opdateres automatisk.</p>
-            {registeredMembers.length ? <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {registeredMembers.map(member => <li key={member.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm [overflow-wrap:anywhere]">{member.name}</li>)}
-            </ul> : <p className="mt-3 text-sm text-slate-600">Ingen medlemmer er tilmeldt endnu.</p>}
-          </section>
-        </CardContent>
-      </Card>
+          {canJoinWaitlist&&<Button variant="outline" className="signup-cancel" disabled={busy} onClick={()=>void joinWaitlist()}>Sæt mig på venteliste<ChevronRight aria-hidden="true"/></Button>}
+          {current&&current.status!=='cancelled'&&current.nHours>0&&<Button variant="ghost" disabled={busy||!canEdit} onClick={removeSignup}>Fjern mine ønsker</Button>}
+        </div>
+      </>}
+      {saved&&<p role="status" className="sr-only">Dine ønsker er gemt.</p>}
     </div>
-  );
+    <div className="signup-secondary">{savedWishes&&membersList}{!savedWishes&&<>{wishesChanged&&<p role="status" className="signup-unsaved">Dine ændringer er ikke gemt.</p>}{membersList}</>}
+      {savedWishes&&now>Date.parse(data.event.registrationClosesAt)&&canJoinWaitlist&&<Button variant="outline" disabled={busy} onClick={()=>void joinWaitlist()}>Sæt mig på venteliste</Button>}
+    </div>
+  </section>;
 }
 
 function PlanPanel({ data, userMatches, act, busy }: any) {

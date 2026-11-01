@@ -98,6 +98,8 @@ A successful durable result replaces the existing plan with a draft. Failed calc
 
 Manual editing calls the TypeScript reviewer, not the solver. It can permit the specific partner-distance exception while still enforcing other constraints. Scores and saved factor metadata are recalculated consistently. Missing inputs for older/imported score calculation are shown as unavailable rather than invented.
 
+The editor supports selected-player removal and step-by-step undo for unsaved changes. See [manual editing rules](../docs/business-rules.md#plans-publication-and-manual-edits) for the scope of removal, history lifetime, and validation requirements.
+
 The unfulfilled-wishes report is calculated from the displayed plan and current registrations. Excel export places it after the match rows; import reads only the matches. Duplicate names require review.
 
 ## Deployment

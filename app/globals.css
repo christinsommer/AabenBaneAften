@@ -314,3 +314,74 @@ button, input, select { font-size: 16px; }
   box-shadow: 0 24px 80px rgba(19, 55, 94, .18) !important;
 }
 
+
+/* Authenticated member surfaces share the approved login palette and assets. */
+.member-app { background:#f2f6fb; color:#09234e; }
+.member-header { background:linear-gradient(150deg,transparent 64%,#3796bf88 64.3%,#3796bf88 65%,transparent 65.3%),linear-gradient(28deg,transparent 72%,#59a9cd66 72.3%,#59a9cd66 73%,transparent 73.3%),linear-gradient(115deg,#031b38,#063d6d); color:white; }
+.member-header-inner { max-width:1280px; margin:auto; min-height:110px; padding:20px 24px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.member-brand { display:flex; align-items:center; gap:16px; }.member-brand img { border-radius:50%; border:1px solid #b4d8f2; }.member-brand p { font-size:28px; font-weight:750; }.member-brand small { color:#c5e3f5; }
+.member-profile-button { border:1px solid #c5e3f5; border-radius:50%; color:white; width:44px; height:44px; }.member-profile-button svg { width:24px;height:24px; }
+.member-shell { padding:0 16px 24px; }.member-tabs { display:flex; width:100%; justify-content:flex-start; overflow-x:auto; height:56px; background:white; border-radius:18px 18px 0 0; padding:0 12px; gap:8px; }.member-tabs [role=tab] { position:relative; flex:none; height:100%; border-radius:0; background:transparent; box-shadow:none; color:#09234e; }.member-tabs [role=tab][data-state=active] { background:transparent; box-shadow:none; font-weight:700; }.member-tabs [role=tab][data-state=active]::after { content:''; position:absolute; bottom:3px; left:8px; right:8px; height:4px; border-radius:4px; background:#093662; }
+.member-round-details { margin:20px 0; }.member-round-details>summary { display:flex; align-items:center; gap:12px; cursor:pointer; padding:14px; font-weight:600; }.member-round-details>section { margin-top:12px; }
+.signup-layout { display:grid; grid-template-columns:minmax(0,620px) minmax(220px,1fr); gap:20px; align-items:start; }.signup-card { padding:20px; border:1px solid #e3ecf5; border-radius:20px; background:white; display:flex; flex-direction:column; gap:14px; min-width:0; }.signup-editor { height: min(780px,calc(100dvh - 190px)); min-height:445px; }.signup-heading { display:flex; align-items:center; gap:12px; flex-shrink:0; }.signup-heading h2 { font-size:26px; font-weight:800; }.signup-heading-icon { padding:10px; border-radius:50%; background:#e5f1ff; }.signup-heading-icon svg { width:32px;height:32px; }.signup-info { padding:3px; margin-left:auto; flex-shrink:0; border-radius:50%; }.signup-info svg { width:25px;height:25px; }
+.signup-hours { flex-shrink:0; }.signup-hours legend,.signup-times-heading h3 { font-size:19px; font-weight:750; margin-bottom:8px; }.signup-hours>div { display:grid;grid-template-columns:repeat(3,1fr);gap:10px; }.signup-hours button { border:1px solid #bfd5ef; border-radius:12px; padding:10px; display:flex;flex-direction:column;align-items:center;gap:5px; min-height:70px; }.signup-hours button[aria-pressed=true] { background:linear-gradient(120deg,#073c68,#062a53);color:white; }.signup-hour-marker { width:20px;height:20px;border:1.5px solid #829bbb;border-radius:50%; }.signup-hour-marker svg { width:19px;height:19px; background:white; color:#07345f; border-radius:50%; }
+.signup-times-heading { display:flex;align-items:center;flex-shrink:0; }.signup-times-heading h3 { margin:0; }.signup-times { min-height:50px; flex:1; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; display:flex; flex-direction:column; gap:8px; padding:2px; }.signup-times label { display:flex; align-items:center; gap:25px; padding:10px 18px; border:1px solid #bfd5ef; border-radius:12px; min-height:45px; cursor:pointer; font-size:18px; }.signup-times .is-selected { background:linear-gradient(120deg,#073c68,#062a53);color:white; }.signup-times [role=checkbox] { width:23px;height:23px; background:white; color:#07345f; border-color:#819bb8; }.signup-times [role=checkbox] svg { width:20px;height:20px; }
+.signup-save-area { flex-shrink:0; display:grid;gap:10px;background:white; padding-bottom:env(safe-area-inset-bottom); }.signup-deadline { display:flex;align-items:center;gap:16px;padding:6px 8px; }.signup-deadline>svg { width:29px;height:29px;flex-shrink:0; }.signup-deadline strong,.signup-deadline small { display:block; }.signup-deadline strong { font-size:17px; }
+.signup-primary,.signup-cancel { display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:52px;height:auto;padding:12px 16px;border-radius:12px;font-size:18px;font-weight:700;white-space:normal; }.signup-primary { background:linear-gradient(115deg,#073b68,#03264f);color:white; }.signup-primary:hover { background:#094675;color:white; }.signup-primary>svg:last-child,.signup-cancel>svg:last-child { margin-left:auto; }.signup-primary>svg:first-child:not(:last-child),.signup-cancel>svg:first-child:not(:last-child) { margin-right:auto; }.signup-cancel { border:1px solid #123963;background:white;color:#09234e; }.signup-card button:disabled { opacity:.5;cursor:not-allowed; }.signup-card :focus-visible,.member-header :focus-visible { outline:3px solid #469bde;outline-offset:3px; }
+.signup-success { display:flex;align-items:center;gap:16px;background:#e6f8eb;border-radius:14px;padding:18px; }.signup-success>span { border-radius:50%;background:#148c36;color:white;padding:12px; }.signup-success svg { width:30px;height:30px; }.signup-success h2 { font-size:23px;font-weight:800; }.signup-summary-row { display:flex;gap:20px;border:1px solid #e0ebf6;border-radius:14px;padding:16px; }.signup-summary-row>svg { width:34px;height:34px;flex-shrink:0; }.signup-summary-row>div { flex:1;min-width:0; }.signup-summary-row strong { display:block;font-size:28px;font-weight:750; }.signup-summary-row h3 { font-size:20px;font-weight:700; }.signup-selected-times { max-height:180px;overflow:auto;display:grid;gap:7px;margin-top:8px; }.signup-selected-times li { background:#e4f1ff;border-radius:10px;padding:6px 16px;font-size:18px;font-weight:600; }
+.signup-members { border:1px solid #e0ebf6;border-radius:14px;background:white; }.signup-members summary { display:flex;align-items:center;gap:12px;padding:18px;cursor:pointer; }.signup-members summary svg:last-child { margin-left:auto; }.signup-members ul { padding:0 20px 16px;max-height:320px;overflow:auto; }.signup-members li { padding:5px 0; }.signup-members p,.signup-unsaved { padding:12px; }.signup-notice { background:#edf4ff;border-radius:10px;padding:12px;font-size:14px; }.signup-step { display:flex;align-items:flex-start;gap:16px;width:100%;height:auto;min-height:100px;white-space:normal;text-align:left;background:white;border:1px solid #deebf8;border-radius:14px;padding:16px;color:#09234e; }.signup-step:hover { background:#eff7ff; }.signup-step-number { display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;background:#e1efff;border-radius:50%;font-size:26px;font-weight:800; }.signup-step strong { display:block;font-size:19px; }.signup-step small { display:block;font-size:16px;font-weight:400;line-height:1.5; }.signup-step>svg { flex-shrink:0;margin-left:auto; }.signup-published>p { font-size:18px; }.signup-court-art { height:150px;background:url('/brand/login-desktop.webp') center 72%/cover;border-radius:0 0 14px 14px; }
+@media(max-width:767px) { .member-header-inner { min-height:100px;padding:16px 20px; }.member-brand { gap:12px; }.member-brand img { width:58px;height:58px; }.member-brand p { font-size:25px; }.member-brand small { font-size:11px; }.member-shell { padding:0 10px 16px; }.signup-layout { grid-template-columns:minmax(0,1fr);gap:14px; }.signup-card { padding:14px;gap:12px; }.signup-editor { height:calc(100dvh - 180px);min-height:445px; }.signup-heading h2 { font-size:23px; }.signup-heading-icon { padding:8px; }.signup-heading-icon svg { width:29px;height:29px; }.signup-hours legend,.signup-times-heading h3 { font-size:17px; }.signup-success { padding:14px;gap:12px; }.signup-success h2 { font-size:21px; } }
+
+/* Keep four complete time choices visible without scaling text or the page. */
+.signup-editor { padding:14px; gap:8px; min-height:490px; }
+.signup-editor .signup-heading-icon { padding:6px; }
+.signup-editor .signup-heading-icon svg { width:28px; height:28px; }
+.signup-editor .signup-heading h2 { font-size:23px; }
+.signup-editor .signup-hours legend { margin-bottom:6px; }
+.signup-editor .signup-hours button { flex-direction:row; justify-content:center; min-height:44px; padding:8px; gap:8px; }
+.signup-editor .signup-times { min-height:198px; gap:6px; }
+.signup-editor .signup-times label { flex-shrink:0; min-height:44px; padding:8px 14px; font-size:16px; line-height:22px; }
+.signup-editor .signup-times [role=checkbox] { width:22px; height:22px; }
+.signup-editor .signup-save-area { gap:6px; }
+.signup-editor .signup-deadline { padding:2px 6px; gap:12px; font-size:14px; line-height:20px; }
+.signup-editor .signup-deadline strong { font-size:16px; }
+.signup-editor .signup-save { min-height:46px; padding:10px 14px; font-size:17px; }
+@media (max-width:767px) {
+  .member-header-inner { min-height:80px; padding:10px 18px; }
+  .member-brand img { width:52px; height:52px; }
+  .member-tabs { height:48px; }
+  .signup-editor { height:calc(100dvh - 148px); }
+}
+
+.member-header-actions { display:flex; align-items:flex-start; gap:16px; flex-shrink:0; }
+.member-profile-control { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+.member-greeting { max-width:120px; font-size:13px; line-height:18px; text-align:right; overflow-wrap:anywhere; }
+@media (max-width:767px) {
+  .member-header-inner { gap:8px; padding-inline:12px; }
+  .member-header-actions { gap:16px; }
+  .member-greeting { max-width:80px; }
+  .member-brand { min-width:0; gap:8px; }
+  .member-brand p { font-size:22px; }
+}
+@media (max-width:359px) {
+  .member-brand img { width:40px; height:40px; }
+  .member-brand p { font-size:19px; }
+  .member-greeting { max-width:65px; }
+}
+
+/* All member navigation stays visible; no scroll container around tab indicators. */
+.member-tabs { overflow:visible; flex-shrink:0; }
+.member-tabs [role=tab]::after { bottom:3px; }
+@media (max-width:767px) {
+  .member-tabs { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:2px; padding:0 4px; }
+  .member-tabs [role=tab] { min-width:0; padding:6px 2px; gap:3px; font-size:13px; }
+  .member-tabs [role=tab]>svg { display:none; }
+  .member-tabs [role=tab] [role=status] { margin-left:0; }
+}
+@media (max-width:359px) {
+  .member-tabs [role=tab] { font-size:12px; letter-spacing:-.2px; }
+}
+@media (max-width:767px) {
+  .member-tabs [role=tab] { flex-direction:column; gap:0; line-height:18px; }
+  .member-tabs [data-slot=badge] { margin-left:0; padding:0 4px; font-size:10px; line-height:14px; }
+}

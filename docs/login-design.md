@@ -47,3 +47,27 @@ For changes to these views:
 The initial implementation passed local Chromium checks at these widths with mocked API responses, including registration submission, PIN recovery and MFA navigation. TypeScript passed. Focused ESLint reported the same existing 70 errors and 14 warnings as the original main UI file. These checks do not establish physical-iPhone/Safari behavior, real email delivery, production authentication or deployment status. The one-off browser harness and screenshots were stored in ignored `.data/`; they are not a maintained test command.
 
 The PC follow-up was checked at 900, 1024, 1440 and 1920 pixels, including a continuous login/profile card, recovery link above submit, clear footer placement, rules dialog and registration view. The existing form-flow checks also passed with a desktop viewport. At 320, 390 and 899 pixels, screenshots were pixel-identical when restoring the pre-PC DOM structure (removing only the desktop state class and the `display: contents` footer wrapper), with the development overlay hidden for comparison. This confirms those structural changes do not alter the mobile presentation.
+
+## Authenticated member screens
+
+The signed-in header continues the navy login palette with straight court lines and the existing approved app icon. Its profile button opens the complete profile form in a dialog, including privacy preferences, MFA settings when applicable, and logout. There is no separate Profile tab. Admin and SuperAdmin tabs retain their existing authorization and functionality.
+
+Registration has three presentation states:
+
+- Editing: hour tiles and one chronologically ordered, independently scrollable time list. The deadline and save action remain outside that scroll area. The existing confirmation dialog, selection validation and intermediate-time expansion are unchanged.
+- Saved wishes: a confirmation banner, requested hours, selected times, deadline, edit and cancellation actions. “Meld afbud” invokes the existing cancellation action; it has the same eligibility restrictions as “Fjern mine ønsker”. Registered members are shown in an expandable list.
+- Published plan with assigned matches: cancellation guidance opens the existing waitlist, replacement and rules dialogs. Assignment changes still use the existing match-plan workflow. Members without assigned matches retain the existing registration/waitlist eligibility.
+
+Planning locks and deadlines continue to come from the existing registration helpers. Event information and round actions remain available under “Spillerunde, frist og regler”. The decorative image under the published-plan guidance reuses the approved tennis-court asset; the illustrated player scene in the mockup is not available as a separate approved asset.
+
+Use synthetic fixtures to verify these screens at compact mobile and desktop sizes. Check independent time scrolling, visible deadline/save controls, profile dialog access, existing action payloads, planning locks and replacement dialogs. These UI changes do not require a migration or deployment to verify locally.
+
+The authenticated redesign was locally checked with synthetic data at 375×667, 390×844 and 1440×900: chronological time ordering, save-button visibility after scrolling, signup and cancellation action payloads, editing, planning locks, replacement dialog and profile popup. TypeScript and nine focused registration/signup tests passed. Screenshots and the one-off browser harness are in ignored `.data/`. Physical iPhone/Safari and Production were not exercised.
+
+The registration editor uses compact horizontal hour choices and reduced spacing, without CSS/browser zoom or transform scaling. Time rows remain at least 44 pixels high; the list reserves room for four complete rows and scrolls independently. On unusually short viewports or with additional status messages, the card may grow and the page can scroll rather than clip controls or reduce text further.
+
+The header also provides a separate, accessible “Log ud” icon next to the profile control, using the existing logout action. “Hej <first name>” appears below the profile icon. Both controls remain available on narrow screens; long first names wrap instead of hiding the logout button.
+
+Header action order is logout on the left, then profile on the right, with a 16-pixel gap between the controls. The greeting sits below the profile icon and shares its right edge.
+
+The main member tab bar is not a scroll container. On narrow screens, equal-width columns, compact spacing and text-only tab labels keep Tilmelding, Kampplan, Admin and SuperAdmin visible together. Decorative tab icons remain visible on desktop. Active indicators stay inside the bar.
