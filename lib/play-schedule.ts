@@ -30,3 +30,20 @@ export function playTimeLabel(time:string) {
   const [h,m]=time.split(':').map(Number);
   return `${time}–${String((h+1)%24).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
 }
+
+/** Public schedule description; sorting here never changes optimizer court priority. */
+export function courtScheduleDescription(courtOrder:CourtOrder, playTimes:PlayTimes) {
+  const joinList=(values:string[])=>values.length>1?values.slice(0,-1).join(', ')+' og '+values.at(-1):values[0]??'';
+  return (['whole','half'] as const).flatMap(group=>{
+    const courts=[...new Set(courtOrder[group])].sort((a,b)=>a-b);
+    const times=[...new Set(playTimes[group])].sort();
+    if(!courts.length||!times.length)return [];
+    const ranges:string[]=[];
+    for(let i=0;i<courts.length;i++) {
+      const first=courts[i];let last=first;
+      while(i+1<courts.length&&courts[i+1]===last+1)last=courts[++i];
+      ranges.push(first===last?String(first):`${first}–${last}`);
+    }
+    return [`Bane ${joinList(ranges)}: ${joinList(times.map(playTimeLabel))}.`];
+  }).join('\n') || 'Der er ingen aktive baner og spilletider.';
+}

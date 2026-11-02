@@ -58,16 +58,32 @@ Registration has three presentation states:
 - Saved wishes: a confirmation banner, requested hours, selected times, deadline, edit and cancellation actions. “Meld afbud” invokes the existing cancellation action; it has the same eligibility restrictions as “Fjern mine ønsker”. Registered members are shown in an expandable list.
 - Published plan with assigned matches: cancellation guidance opens the existing waitlist, replacement and rules dialogs. Assignment changes still use the existing match-plan workflow. Members without assigned matches retain the existing registration/waitlist eligibility.
 
-Planning locks and deadlines continue to come from the existing registration helpers. Event information and round actions remain available under “Spillerunde, frist og regler”. The decorative image under the published-plan guidance reuses the approved tennis-court asset; the illustrated player scene in the mockup is not available as a separate approved asset.
+Planning locks and deadlines continue to come from the existing registration helpers. Only the configured registration opening time appears directly below the registration heading (or saved confirmation); the open/closed status line and Admin reopening hint are omitted. The deadline remains beside the save action without a duplicate in the side column. Waitlist and replacement actions remain available in the side column. The former “Spillerunde, frist og regler” section has been removed. The decorative image under the published-plan guidance reuses the approved tennis-court asset; the illustrated player scene in the mockup is not available as a separate approved asset.
 
 Use synthetic fixtures to verify these screens at compact mobile and desktop sizes. Check independent time scrolling, visible deadline/save controls, profile dialog access, existing action payloads, planning locks and replacement dialogs. These UI changes do not require a migration or deployment to verify locally.
 
 The authenticated redesign was locally checked with synthetic data at 375×667, 390×844 and 1440×900: chronological time ordering, save-button visibility after scrolling, signup and cancellation action payloads, editing, planning locks, replacement dialog and profile popup. TypeScript and nine focused registration/signup tests passed. Screenshots and the one-off browser harness are in ignored `.data/`. Physical iPhone/Safari and Production were not exercised.
 
-The registration editor uses compact horizontal hour choices and reduced spacing, without CSS/browser zoom or transform scaling. Time rows remain at least 44 pixels high; the list reserves room for four complete rows and scrolls independently. On unusually short viewports or with additional status messages, the card may grow and the page can scroll rather than clip controls or reduce text further.
+The registration editor uses compact hour tiles with the selection circle above the hour label and reduced spacing, without CSS/browser zoom or transform scaling. Time rows remain at least 44 pixels high; the list reserves room for four complete rows and scrolls independently. On unusually short viewports or with additional status messages, the card may grow and the page can scroll rather than clip controls or reduce text further.
 
 The header also provides a separate, accessible “Log ud” icon next to the profile control, using the existing logout action. “Hej <first name>” appears below the profile icon. Both controls remain available on narrow screens; long first names wrap instead of hiding the logout button.
 
 Header action order is logout on the left, then profile on the right, with a 16-pixel gap between the controls. The greeting sits below the profile icon and shares its right edge.
 
 The main member tab bar is not a scroll container. On narrow screens, equal-width columns, compact spacing and text-only tab labels keep Tilmelding, Kampplan, Admin and SuperAdmin visible together. Decorative tab icons remain visible on desktop. Active indicators stay inside the bar.
+
+Registration help icons appear immediately after “Vælg antal timer” and “Vælg de tider, du kan spille”, with their existing explanation dialogs. The general wishes help is attached to the hour-selection legend rather than the card title.
+
+“Forklaring og regler” follows Kampplan in the member navigation. Registration guidance uses the current event opening/closing timestamps configured under “Åbn og luk tilmeldingen”; unauthenticated views without an event use generic guidance.
+
+Under Tilmelding, the played-date list contains only the current round and dates after that round. Without a current round, it contains dates from today onward in Copenhagen time. The displayed count reflects that filtered list. Admin → Spilledage retains all dates and its existing management/history controls.
+
+The registration sidebar shows “Se venteliste” and “Se tilmeldte” as matching expandable lists with counts. The waitlist reuses the same player details and match-specific replacement suggestions as the existing dialog; published-plan guidance can still open that dialog.
+
+On mobile, the time list can shrink when browser chrome or the safe area reduces usable height. The save area remains outside that scrolling list, has bottom safe-area padding, and stays visible at the bottom of the card. Short screens may show fewer than four complete time rows so the save action is not clipped.
+
+Both expandable member lists point their disclosure arrow right when collapsed and down when expanded, driven by the native `details[open]` state.
+
+“Baner og tider” is generated from the current court-order and signup-time settings, including login help. Displayed courts are sorted numerically and compressed into consecutive ranges; gaps are preserved and the configured optimizer preference order is never mutated. Groups without courts or times are omitted.
+
+On mobile, Tilmelding, Kampplan and Forklaring og regler share the first navigation row. Administrative tabs use a second row when present. Authentication transitions reset page scroll to the top after rendering; background refreshes do not reset the member's reading position.

@@ -244,9 +244,16 @@ test("Cloudflare Worker renders and authenticates against isolated D1", { timeou
     assert.deepEqual(optedOut.matches,[]);
     assert.equal((await post(signupBody,playerCookie)).status,200);
     assert.equal((await post({action:"set_registration",mode:"closed"},cookie)).status,200);
-    assert.equal((await post(signupBody,playerCookie)).status,400);
+    // Closing registration still permits existing wishes to change until planning starts.
+    const editedAfterClosure=await post(signupBody,playerCookie);
+    assert.equal(editedAfterClosure.status,200);
+    assert.equal((await editedAfterClosure.json()).signup.nHours,signupBody.requestedHours);
+    // The admin opted out above and cannot create a new signup while closed.
     assert.equal((await post(signupBody,cookie)).status,400);
-    assert.equal((await post({action:"cancel_signup"},playerCookie)).status,400);
+    const cancelledAfterClosure=await post({action:"cancel_signup"},playerCookie);
+    assert.equal(cancelledAfterClosure.status,200);
+    assert.equal((await cancelledAfterClosure.json()).signup.status,'cancelled');
+    assert.equal((await post(signupBody,playerCookie)).status,400);
     assert.equal((await post({action:"request_match",memberNos:["a","b","c"]},playerCookie)).status,400);
     const auto=await post({action:"set_registration",mode:"auto"},cookie);
     assert.equal((await auto.json()).event.registrationOverride,"auto");

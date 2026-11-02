@@ -385,3 +385,71 @@ button, input, select { font-size: 16px; }
   .member-tabs [role=tab] { flex-direction:column; gap:0; line-height:18px; }
   .member-tabs [data-slot=badge] { margin-left:0; padding:0 4px; font-size:10px; line-height:14px; }
 }
+
+.signup-hours-heading { display:inline-flex; align-items:center; gap:8px; }
+.signup-times-heading { gap:8px; }
+.signup-hours-heading .signup-info,
+.signup-times-heading .signup-info { margin-left:0; }
+
+.registration-overview { padding:16px; border:1px solid #e0ebf6; border-radius:14px; background:white; font-size:14px; line-height:1.6; }
+.registration-overview p+p { margin-top:4px; }
+.signup-secondary { display:grid; gap:14px; }
+.member-tabs .member-rules-tab { white-space:normal; line-height:16px; }
+@media (max-width:767px) {
+  .member-tabs { height:auto; min-height:48px; grid-auto-flow:row; grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .member-tabs [role=tab] { min-height:44px; }
+  .member-tabs .member-rules-tab { grid-column:1 / -1; min-height:36px; }
+  .signup-editor { height:calc(100dvh - 184px); }
+}
+@media (max-width:767px) {
+  .member-tabs { grid-template-rows:44px 36px; height:82px; }
+}
+.signup-editor .signup-hours-heading .signup-info { min-height:0; padding:3px; border:0; background:transparent; }
+@media (max-width:767px) {
+  .signup-editor .signup-hours>div button { gap:4px; padding-inline:4px; }
+  .signup-editor .signup-hours>div button strong { white-space:nowrap; font-size:14px; }
+}
+
+.signup-registration-status { flex-shrink:0; font-size:13px; line-height:18px; color:#334b6e; }
+@media (max-width:767px) {
+  .signup-editor { padding:10px; gap:4px; }
+  .signup-editor .signup-heading-icon { padding:4px; }
+  .signup-editor .signup-heading-icon svg { width:24px; height:24px; }
+  .signup-editor .signup-heading h2 { font-size:21px; }
+  .signup-editor .signup-hours legend { margin-bottom:4px; }
+}
+@media (max-width:767px) {
+  .signup-editor { padding:8px; gap:3px; }
+}
+
+.signup-editor .signup-hours>div button {
+  flex-direction:column;
+  gap:2px;
+  padding:5px 4px;
+  min-height:54px;
+}
+.signup-editor .signup-hours>div button strong { font-size:14px; line-height:20px; }
+.signup-editor .signup-hours>div .signup-hour-marker { flex-shrink:0; }
+
+/* Let the time list yield space before the save action reaches the screen edge. */
+@media (max-width:767px) {
+  .signup-editor { min-height:0; height:calc(100dvh - 192px); }
+  .signup-editor .signup-times { min-height:44px; }
+  .signup-editor .signup-save-area {
+    padding-bottom:max(8px,env(safe-area-inset-bottom));
+    position:sticky;
+    bottom:0;
+    z-index:1;
+  }
+}
+
+/* The disclosure arrow follows the native details state for both lists. */
+.signup-members > summary > svg:last-child { transform:rotate(-90deg); }
+.signup-members[open] > summary > svg:last-child { transform:rotate(0deg); }
+
+@media (max-width:767px) {
+  .member-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:44px; grid-auto-rows:40px; height:48px; }
+  .member-tabs .member-rules-tab { grid-column:auto; min-height:44px; }
+  .member-tabs:has([role=tab]:nth-child(4)) { height:88px; }
+  .member-shell:not(:has(.member-tabs [role=tab]:nth-child(4))) .signup-editor { height:calc(100dvh - 158px); }
+}
