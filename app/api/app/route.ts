@@ -15,6 +15,10 @@ import { optimizerDefaults, registrationDefaults, events, feedback, matches, mat
 import { createSession, currentPlayer, destroySession, destroyAllSessions, hashPin, hashToken, verifyPin, verifyToken } from "../../../lib/auth";
 import {beginMfa,finishMfa,trustedMfaVersion,mfaCredential,forgetTrustedDevices,verifyCurrentMfa,resetOtherAdminMfa,MfaError} from '../../../lib/admin-mfa';
 import { ensureEvent } from "../../../lib/schedule";
+import { defaultArrangementId,ArrangementContextError } from '../../../lib/arrangements';
+import {resolveArrangementContext} from '../../../lib/arrangement-context';
+import {tournamentAction,tournamentState} from '../../../lib/tournament-server';
+import {arrangements} from '../../../db/schema';
 import { sendEmail } from "../../../lib/email";
 import { EmailDeliveryError } from '../../../lib/resend-delivery';
 import { sendWelcomeEmail } from "../../../lib/welcome-email";
@@ -97,8 +101,8 @@ async function loadRegistrationDefaults() {
   return stored ? parseRegistrationDefaults(stored) : initialRegistrationDefaults;
 }
 
-async function state() {
-  const db = getDb(); const storedEvent = await ensureEvent(); const user = await currentPlayer();
+async function weeklyState(storedEvent: typeof events.$inferSelect | null) {
+  const db = getDb(); const user = await currentPlayer();
   const profileUser=user?{...visibleMember(user),spouse:await currentSpouse(user.spouseNo)}:null;
   const event = storedEvent ? {...storedEvent, importedKampplan: user?.role === 'admin' || storedEvent.status === 'published' ? storedEvent.importedKampplan : ''} : null;
   const isOpen = event ? registrationIsOpen(event) : false;
@@ -142,7 +146,7 @@ async function state() {
   const defaults = user.role === 'admin' ? await loadRegistrationDefaults() : undefined;
   const optimizerPriorities = isSuperAdmin(user) ? await loadOptimizerPriorities() : undefined;
   const optimizerResources = isSuperAdmin(user) ? await loadOptimizerResources() : undefined;
-  const calendarDates = await db.select({id:events.id,date:events.date,status:events.status,isTest:events.isTest,testActive:events.testActive}).from(events).where(eq(events.archived,false)).orderBy(asc(events.date));
+  const calendarDates = await db.select({id:events.id,date:events.date,status:events.status,isTest:events.isTest,testActive:events.testActive}).from(events).where(and(eq(events.arrangementId,defaultArrangementId),eq(events.archived,false))).orderBy(asc(events.date));
   const allPlayers = user.role === "admin" ? await db.select({id:players.id,memberNo:players.memberNo,name:players.name,firstName:players.firstName,lastName:players.lastName,email:players.email,phone:players.phone,phoneCountryCode:players.phoneCountryCode,emailVisible:players.emailVisible,phoneVisible:players.phoneVisible,christinRanking:players.christinRanking,crReviewedAt:players.crReviewedAt,spouseNo:players.spouseNo,spouseMode:players.spouseMode,createdAt:players.createdAt,birthYear:players.birthYear,gender:players.gender,selfLevel:players.selfLevel,adminLevel:players.adminLevel,role:players.role,suspendedEventId:players.suspendedEventId}).from(players).where(sql`EXISTS (SELECT 1 FROM profile_privacy WHERE player_id = ${players.id} AND closed_at IS NULL)`).orderBy(asc(players.name)) : [];
   if (!event) return {authenticated:true,user:profileUser,event:null,isOpen:false,times,timeGroups,slots,playTimes,courtOrder,calendarDates,registeredMembers:[],importedMatches: [],players:allPlayers.map(p=>({...p,isSuperAdmin:isSuperAdmin(p)})),optimizerDescriptions:isSuperAdmin(user)?optimizerHelp:undefined,forbiddenMemberPairs,optimizerDefaults:defaultWeights,optimizerResources,optimizerPriorities,registrationDefaults:defaults};
   const registeredMembers = await db.select({id:players.id,name:players.name}).from(signups)
@@ -162,7 +166,7 @@ async function state() {
     signup:{id:signups.id,availability:signups.availability,requestedHours:signups.requestedHours,status:signups.status,createdAt:signups.createdAt,signupOrder:signups.signupOrder},
     player:{id:players.id,name:players.name,memberNo:players.memberNo,gender:players.gender,selfLevel:players.selfLevel,adminLevel:players.adminLevel,christinRanking:players.christinRanking},
     event:{id:events.id,date:events.date,status:events.status},
-  }).from(signups).innerJoin(players,eq(players.id,signups.playerId)).innerJoin(events,eq(events.id,signups.eventId)).where(ne(signups.eventId,event.id)).orderBy(desc(events.date),asc(signups.signupOrder),asc(signups.id)) : [];
+  }).from(signups).innerJoin(players,eq(players.id,signups.playerId)).innerJoin(events,eq(events.id,signups.eventId)).where(and(eq(events.arrangementId,event.arrangementId),ne(signups.eventId,event.id))).orderBy(desc(events.date),asc(signups.signupOrder),asc(signups.id)) : [];
   const waitlist = await db.select({
     id:players.id,
     name:players.name,
@@ -199,11 +203,32 @@ async function state() {
   return { authenticated:true,user:profileUser,event,isOpen,firstMatchAt,times,timeGroups,slots,playTimes,courtOrder,calendarDates,registeredMembers,importedMatches,optimizerWeights,adminPlanScores,signup:signup?{...signup,...signupFields(signup)}:noSignup(event.id,user.id),matches:event.status==="published"?eventMatches:[],adminMatches:user.role==="admin"?eventMatches:[],players:allPlayers.map(p=>({...p,isSuperAdmin:isSuperAdmin(p)})),signups:memberSignups,signupHistory:signupHistory.map(row=>({...row,signup:{...row.signup,...signupFields(row.signup)}})),waitlist,names,planContacts,replacements,requests,optimizerDescriptions:isSuperAdmin(user)?optimizerHelp:undefined,forbiddenMemberPairs,optimizerDefaults:defaultWeights,optimizerResources,optimizerPriorities,registrationDefaults:defaults,substitutions:substitutionsForUser };
 }
 
-export async function GET(){try{return Response.json(await state());}catch(error){return Response.json({error:error instanceof Error?error.message:"Appen kunne ikke indlæses"},{status:500});}}
+async function readState(query = new URLSearchParams()) {
+  const context=await resolveArrangementContext(query);
+  if(context.arrangement.format==='new_year') {
+    const user=await currentPlayer();
+    const profile=user?{...visibleMember(user),spouse:await currentSpouse(user.spouseNo)}:null;
+    return tournamentState(context,user,profile);
+  }
+  return {...await weeklyState(context.event),arrangement:context.arrangement,
+    arrangements:await getDb().select().from(arrangements).orderBy(asc(arrangements.id))};
+}
+
+export async function GET(request?:Request){try{return Response.json(await readState(request?new URL(request.url).searchParams:undefined));}catch(error){return Response.json({error:error instanceof Error?error.message:"Appen kunne ikke indlæses"},{status:error instanceof ArrangementContextError?400:500});}}
+
+// Account, club-member, and global optimizer controls retain their existing
+// server authorization and are deliberately shared between arrangements.
+const sharedActions=new Set(['logout_all','mfa_forget_devices','mfa_reset_admin','mfa_replace',
+  'update_birth_year','lookup_spouse','set_admin','update_member','update_profile','delete_member',
+  'send_test_email','set_forbidden_pairs','set_optimizer_priorities','set_optimizer_resources',
+  'set_optimizer_defaults','set_event_optimizer_weights','set_court_order','set_play_times',
+  'set_registration_defaults','approve_cr','set_cr']);
 
 export async function POST(request:Request){
   if(!sameOrigin(request))return Response.json({error:"Ugyldigt kald."},{status:403});
   try{
+    const query=new URL(request.url).searchParams;
+    const state=()=>readState(query);
     const db=getDb(); const body=await request.json() as Record<string,any>; const action=String(body.action??"");
     // Disabled until the feedback workflow and its authorization rules are defined.
     if(action==='feedback')return Response.json({error:'Feedback er ikke tilgængelig endnu.'},{status:403,headers:{'Cache-Control':'no-store'}});
@@ -278,6 +303,21 @@ export async function POST(request:Request){
     }else if(action==="logout"){await destroySession();return Response.json({ok:true});}
     else{
       const user=await currentPlayer({touch:true}); if(!user)return Response.json({error:"Din session er udløbet. Log ind igen."},{status:401});
+      const context=await resolveArrangementContext(query);
+      if(context.arrangement.format==='new_year'&&!sharedActions.has(action)) {
+        try {
+          const denied=await tournamentAction(context,user,body);
+          return denied??NextResponse.json(await state());
+        } catch(error) {
+          return Response.json({error:error instanceof Error?error.message:'Kontrollér turneringens oplysninger.'},{status:400});
+        }
+      }
+      if(context.arrangement.format==='weekly'&&['configure_tournament','simple_signup','admin_simple_signup','set_tournament_registration'].includes(action))
+        return Response.json({error:'Vælg turneringens arbejdsområde først.'},{status:409});
+      if(context.arrangement.format==='weekly'&&query.has('eventId')&&!sharedActions.has(action)) {
+        const current=await ensureEvent();
+        if(!current||current.id!==context.event?.id)return Response.json({error:'Spillerunden er ændret. Genindlæs siden.'},{status:409});
+      }
       if(action==='logout_all') {
         await destroyAllSessions(user.id);
         return Response.json({ok:true});
@@ -318,6 +358,17 @@ export async function POST(request:Request){
         if(limited)return limited;
         if(!await verifyPin(String(body.adminPin??''),user.pinHash))return Response.json({error:'Bekræft ændringen med din egen kode.'},{status:403});
         if(typeof body.makeAdmin!=='boolean'||!Number.isSafeInteger(body.playerId)||body.playerId<1)return Response.json({error:'Ugyldig rolleændring.'},{status:400});
+        const playerId=Number(body.playerId),makeAdmin=Boolean(body.makeAdmin);
+        const [target]=await db.select({id:players.id,role:players.role}).from(players).where(eq(players.id,playerId)).limit(1);
+        if(!target)return Response.json({error:"Spilleren findes ikke."},{status:404});
+        if(target.id===superAdminPlayerId())return Response.json({error:"SuperAdmin-adgangen kan ikke ændres her."},{status:403});
+        const [{value:adminCount}]=await db.select({value:count()}).from(players).where(eq(players.role,"admin"));
+        if(makeAdmin&&target.role!=="admin"&&adminCount>=4)return Response.json({error:"Der kan højst være fire administratorer i alt."},{status:400});
+        if(!makeAdmin&&playerId===user.id)return Response.json({error:"Du kan ikke fjerne din egen administratoradgang."},{status:400});
+        if(!makeAdmin&&target.role==="admin"&&adminCount<=1)return Response.json({error:"Den sidste administrator kan ikke fjernes."},{status:400});
+        await db.update(players).set({role:makeAdmin?"admin":"player"}).where(eq(players.id,playerId));
+        if(target.role!==(makeAdmin?'admin':'player'))await recordSecurityEvent('role_changed',1,{actorId:user.id,targetId:playerId,newRole:makeAdmin?'admin':'player'});
+        return NextResponse.json(await state());
       }
       if(action==='admin_update_signup') {
         if(user.role!=='admin')return Response.json({error:'Kun administratorer kan rette andres tilmeldinger.'},{status:403});
@@ -326,6 +377,7 @@ export async function POST(request:Request){
         if(!event||event.id!==body.eventId)return Response.json({error:'Spillerunden er ændret. Genindlæs siden.'},{status:409});
         const [signup]=await db.select().from(signups).where(and(eq(signups.id,body.signupId),eq(signups.eventId,event.id))).limit(1);
         if(!signup)return Response.json({error:'Tilmeldingen findes ikke i denne runde.'},{status:404});
+        if(signup.requestedHours===null)return Response.json({error:'Denne tilmelding har ingen timeønsker.'},{status:409});
         const expected=body.expected;
         if(!expected||expected.requestedHours!==signup.requestedHours||expected.availability!==signup.availability||expected.status!==signup.status)
           return Response.json({error:'Tilmeldingen er ændret, siden vinduet blev åbnet. Genindlæs siden og åbn den igen.'},{status:409});
@@ -345,9 +397,10 @@ export async function POST(request:Request){
         if(!["active","waitlist","cancelled"].includes(body.status))return Response.json({error:"Vælg en gyldig status."},{status:400});
         const signupId=Number(body.signupId);
         if(!Number.isSafeInteger(signupId)||signupId<1)return Response.json({error:"Medlemmet skal først angive timer og mulige tider."},{status:400});
-        const [signup]=await db.select().from(signups).where(eq(signups.id,signupId)).limit(1);
+        const [signup]=await db.select().from(signups).where(and(eq(signups.id,signupId),
+          sql`EXISTS (SELECT 1 FROM events WHERE id=${signups.eventId} AND arrangement_id=${defaultArrangementId})`)).limit(1);
         if(!signup)return Response.json({error:"Tilmeldingen findes ikke."},{status:404});
-        if(body.status!=="cancelled" && (signup.requestedHours<1 || JSON.parse(signup.availability).length<signup.requestedHours))return Response.json({error:"Medlemmet skal først angive timer og mulige tider."},{status:400});
+        if(body.status!=="cancelled" && (signup.requestedHours===null || signup.requestedHours<1 || JSON.parse(signup.availability).length<signup.requestedHours))return Response.json({error:"Medlemmet skal først angive timer og mulige tider."},{status:400});
         const changed=await db.update(signups).set({status:body.status}).where(and(eq(signups.id,signupId),
           body.status==='waitlist'?sql`EXISTS (SELECT 1 FROM events WHERE id=${signup.eventId} AND planning_in_progress=0)`:undefined)).returning({id:signups.id});
         if(!changed.length)return Response.json({error:planningMessage},{status:409});
@@ -439,7 +492,7 @@ export async function POST(request:Request){
         if(!isSuperAdmin(user))return Response.json({error:'Kun SuperAdmin har adgang.'},{status:403});
         const eventId=Number(body.eventId);
         if(!Number.isSafeInteger(eventId)||eventId<1)return Response.json({error:'Ugyldig spillerunde.'},{status:400});
-        const [target]=await db.select({id:events.id}).from(events).where(eq(events.id,eventId)).limit(1);
+        const [target]=await db.select({id:events.id}).from(events).where(and(eq(events.id,eventId),eq(events.arrangementId,context.arrangement.id))).limit(1);
         if(!target)return Response.json({error:'Spillerunden findes ikke.'},{status:404});
         let parsed;
         try {parsed=parseAlgorithmWeights(body.weights);}
@@ -473,11 +526,11 @@ export async function POST(request:Request){
         if(user.role!=="admin")return Response.json({error:"Kun administratorer kan ændre datolisten."},{status:403});
         if(action==="add_date"){
           if(!validDate(body.date))return Response.json({error:"Vælg en gyldig dato."},{status:400});
-          const [existing]=await db.select().from(events).where(eq(events.date,body.date)).limit(1);
+          const [existing]=await db.select().from(events).where(and(eq(events.arrangementId,defaultArrangementId),eq(events.date,body.date))).limit(1);
           if(existing&&!existing.archived)return Response.json({error:"Datoen findes allerede på listen."},{status:409});
-          await db.insert(events).values(calendarEvent(body.date, await loadRegistrationDefaults())).onConflictDoUpdate({target:events.date,set:{archived:false}});
+          await db.insert(events).values({...calendarEvent(body.date, await loadRegistrationDefaults()),arrangementId:defaultArrangementId}).onConflictDoUpdate({target:[events.arrangementId,events.date],set:{archived:false}});
         }else{
-          const [target]=await db.select().from(events).where(eq(events.id,Number(body.eventId))).limit(1);
+          const [target]=await db.select().from(events).where(and(eq(events.id,Number(body.eventId)),eq(events.arrangementId,defaultArrangementId))).limit(1);
           if(!target||target.archived)return Response.json({error:"Datoen findes ikke på listen."},{status:404});
           if(target.testActive)return Response.json({error:"Afslut testfasen, før du fjerner testrunden."},{status:409});
           await db.update(events).set({archived:true}).where(eq(events.id,target.id));
@@ -630,7 +683,7 @@ export async function POST(request:Request){
               SELECT ${event.id},${user.id},${JSON.stringify(availability)},${requestedHours},'active' WHERE ${memberWriteGuard}
               ON CONFLICT(event_id,player_id) DO UPDATE SET availability=excluded.availability,requested_hours=excluded.requested_hours,status='active' RETURNING id`)
           : await db.update(signups).set({availability:JSON.stringify(availability),requestedHours})
-              .where(and(eq(signups.id,ownSignup!.id),eq(signups.status,ownSignup!.status),eq(signups.requestedHours,ownSignup!.requestedHours),eq(signups.availability,ownSignup!.availability),memberWriteGuard)).returning({id:signups.id});
+              .where(and(eq(signups.id,ownSignup!.id),eq(signups.status,ownSignup!.status),sql`${signups.requestedHours} IS ${ownSignup!.requestedHours}`,eq(signups.availability,ownSignup!.availability),memberWriteGuard)).returning({id:signups.id});
         if(!changed.length)return Response.json({error:'Planlægning eller tilmelding er ændret. Genindlæs siden.'},{status:409});
         await activity(user.id,"booking");
       }else if(action==="cancel_signup") {
@@ -693,18 +746,6 @@ export async function POST(request:Request){
         }
         else if(action==="publish")await db.update(events).set({status:"published",publishedAt:new Date().toISOString(),planningInProgress:false}).where(eq(events.id,event.id));
         else if(action==="set_level")await db.update(players).set({adminLevel:body.level||null}).where(eq(players.id,Number(body.playerId)));
-        else if(action==="set_admin"){
-          const playerId=Number(body.playerId),makeAdmin=Boolean(body.makeAdmin);
-          const [target]=await db.select({id:players.id,role:players.role}).from(players).where(eq(players.id,playerId)).limit(1);
-          if(!target)return Response.json({error:"Spilleren findes ikke."},{status:404});
-          if(target.id===superAdminPlayerId())return Response.json({error:"SuperAdmin-adgangen kan ikke ændres her."},{status:403});
-          const [{value:adminCount}]=await db.select({value:count()}).from(players).where(eq(players.role,"admin"));
-          if(makeAdmin&&target.role!=="admin"&&adminCount>=4)return Response.json({error:"Der kan højst være fire administratorer i alt."},{status:400});
-          if(!makeAdmin&&playerId===user.id)return Response.json({error:"Du kan ikke fjerne din egen administratoradgang."},{status:400});
-          if(!makeAdmin&&target.role==="admin"&&adminCount<=1)return Response.json({error:"Den sidste administrator kan ikke fjernes."},{status:400});
-          await db.update(players).set({role:makeAdmin?"admin":"player"}).where(eq(players.id,playerId));
-          if(target.role!==(makeAdmin?'admin':'player'))await recordSecurityEvent('role_changed',1,{actorId:user.id,targetId:playerId,newRole:makeAdmin?'admin':'player'});
-        }
         else if(action==="update_match") {
           const {slots}=await loadPlaySchedule();
           if(!slots.some(s=>s.court===Number(body.court)&&s.startTime===String(body.startTime)))return Response.json({error:'Banen er ikke til rådighed på dette tidspunkt.'},{status:400});
@@ -714,5 +755,5 @@ export async function POST(request:Request){
       }
     }
     return NextResponse.json(await state());
-  }catch(error){if(error instanceof MfaError)return Response.json({error:error.message},{status:error.status,headers:{'Cache-Control':'no-store'}});const message=error instanceof Error?error.message:"Noget gik galt";return Response.json({error:message.includes("UNIQUE")?"Medlemsnummeret er allerede oprettet. Vælg “Log ind” og brug din personlige kode.":message},{status:500});}
+  }catch(error){if(error instanceof ArrangementContextError)return Response.json({error:error.message},{status:400});if(error instanceof MfaError)return Response.json({error:error.message},{status:error.status,headers:{'Cache-Control':'no-store'}});const message=error instanceof Error?error.message:"Noget gik galt";return Response.json({error:message.includes("UNIQUE")?"Medlemsnummeret er allerede oprettet. Vælg “Log ind” og brug din personlige kode.":message},{status:500});}
 }

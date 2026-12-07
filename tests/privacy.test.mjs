@@ -14,11 +14,11 @@ test('privacy: real D1 registration rollback, consent, tokens, sending, review, 
  let proxy;const jar=new Map();
  try{
   proxy=await getPlatformProxy({configPath:'wrangler.jsonc',persist:{path:join(folder,'db')}});const db=proxy.env.DB;
-  for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')&&!f.startsWith('0016')&&!f.startsWith('0021')).sort())await db.batch(migrationStatements(readFileSync(`drizzle/${file}`,'utf8')).map(q=>db.prepare(q)));
+  const migrations=readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort();
+  for(const file of migrations.filter(f=>f<'0016'))await db.batch(migrationStatements(readFileSync(`drizzle/${file}`,'utf8')).map(q=>db.prepare(q)));
   const insert=async(no,role='player')=>db.prepare("INSERT INTO players(member_no,name,first_name,last_name,email,gender,self_level,pin_hash,role) VALUES(?,?,'Synthetic','Member',?,'K','B',?,?) RETURNING id").bind(no,`Synthetic ${no}`,`${no}@example.test`,await hashPin('0123'),role).first();
   const admin=await insert('admin','admin'),legacy=await insert('legacy');
-  await db.batch(migrationStatements(readFileSync('drizzle/0016_privacy_newsletter.sql','utf8')).map(q=>db.prepare(q)));
-  await db.batch(migrationStatements(readFileSync('drizzle/0021_admin_mfa.sql','utf8')).map(q=>db.prepare(q)));
+  for(const file of migrations.filter(f=>f>='0016'))await db.batch(migrationStatements(readFileSync(`drizzle/${file}`,'utf8')).map(q=>db.prepare(q)));
   const historic=await db.prepare('SELECT * FROM profile_privacy WHERE player_id=?').bind(legacy.id).first();assert.equal(historic.activity_known,0);assert.equal(historic.last_active_at,'2026-09-25T00:00:00.000Z');
   const member=await insert('member'),other=await insert('other');
   globalThis.__privacyTest={env:{DB:db,MFA_ENCRYPTION_KEY:testMfaKey,NEWSLETTER_ENABLED:'true',RESEND_API_KEY:'synthetic-test-key'},cookies:{get:n=>jar.has(n)?{value:jar.get(n)}:undefined,set:(n,v)=>jar.set(n,v),delete:n=>jar.delete(n)}};

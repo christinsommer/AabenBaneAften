@@ -27,7 +27,7 @@ test("Cloudflare Worker renders and authenticates against isolated D1", { timeou
     const pinHash = salt.toString("hex") + ":" + pbkdf2Sync("987654", salt, 100000, 32, "sha256").toString("hex");
     await db.prepare("INSERT INTO players (member_no,name,email,gender,self_level,role,pin_hash) VALUES (?,?,?,?,?,?,?)")
       .bind("13993","D1 Test Admin","christinsommer@me.com","K","B","admin",pinHash).run();
-    await db.prepare("INSERT INTO events (date,registration_opens_at,registration_closes_at,is_test,test_active,registration_override) VALUES (?,?,?,?,?,?) ON CONFLICT(date) DO UPDATE SET is_test=1,test_active=1,registration_override='open'")
+    await db.prepare("INSERT INTO events (date,registration_opens_at,registration_closes_at,is_test,test_active,registration_override) VALUES (?,?,?,?,?,?) ON CONFLICT(arrangement_id,date) DO UPDATE SET is_test=1,test_active=1,registration_override='open'")
       .bind("2026-09-11","2026-09-09T10:00:00Z","2026-09-10T10:00:00Z",1,1,"open").run();
     await db.prepare("INSERT INTO matches (event_id,court,start_time,player_ids,locked) SELECT id,1,'18:00','[1,2,3,4]',1 FROM events WHERE date='2026-09-11'").run();
     await db.prepare("INSERT INTO match_requests (event_id,creator_player_id,invited_member_nos,accepted_player_ids) SELECT id,1,'[\"test-player\",\"someone\",\"another\"]','[1,2]' FROM events WHERE date='2026-09-11'").run();

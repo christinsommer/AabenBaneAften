@@ -12,6 +12,7 @@ These guides describe repository behavior. Live configuration, deployment versio
 | [Login design and branding](login-design.md) | Approved artwork, responsive login, app icons, and verification |
 | [Data model](../DATAMODEL.md) | Table inventory, relationships, and migrations |
 | [Business rules](business-rules.md) | Registration, ranking, spouse rules, and replacements |
+| [Arrangement implementation plan](event-implementation-plan.md) | Planned shared arrangements and New Year tournament |
 | [Optimizer](../optimizer-service/README.md) | Configurable objective order and enabled flags, scoring, and service setup |
 | [Background jobs](optimizer-background-jobs.md) | Calculation lifecycle and conflicts |
 | [Forbidden pairs](forbidden-player-pairs.md) | Same-court exclusions |

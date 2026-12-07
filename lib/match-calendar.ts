@@ -1,5 +1,6 @@
 export type CalendarPlayer = { name: string; firstName?: string | null };
 export type CalendarMatch = {
+  arrangementName?:string;
   date: string;
   startTime: string;
   endTime?: string;
@@ -37,7 +38,8 @@ export function createMatchCalendar(match: CalendarMatch, now = new Date()) {
     ? player.trim().split(/\s+/)[0]
     : player.firstName?.trim() || player.name.trim().split(/\s+/)[0]);
   const singleNames = firstNames.filter(Boolean);
-  const title = singleNames.length === 2 ? `${singleNames[0]} vs ${singleNames[1]}` : `${firstNames[0]} & ${firstNames[1]} vs ${firstNames[2]} & ${firstNames[3]}`;
+  const teams = singleNames.length === 2 ? `${singleNames[0]} vs ${singleNames[1]}` : `${firstNames[0]} & ${firstNames[1]} vs ${firstNames[2]} & ${firstNames[3]}`;
+  const title=match.arrangementName?`${match.arrangementName} · ${teams}`:teams;
   const court = String(match.court).match(/\d+/)?.[0] ?? String(match.court);
   const weekday = new Date(`${match.date}T12:00:00Z`).getUTCDay();
   const location = `${weekday === 5 ? 'Indendørs ' : weekday === 3 ? 'Udendørs ' : ''}Bane #${court}`;
@@ -46,7 +48,7 @@ export function createMatchCalendar(match: CalendarMatch, now = new Date()) {
   if (end <= start) end.setUTCDate(end.getUTCDate() + 1);
   return [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HIK//Aaben Bane//DA', 'CALSCALE:GREGORIAN',
-    'BEGIN:VEVENT', `UID:${stamp(start)}-court-${court}@aabenbane.hik`,
+    'BEGIN:VEVENT', `UID:${stamp(start)}-court-${court}${match.arrangementName?`-${encodeURIComponent(match.arrangementName)}`:''}@aabenbane.hik`,
     `DTSTAMP:${stamp(now)}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`,
     `SUMMARY:${escapeText(title)}`, `LOCATION:${escapeText(location)}`,
     'END:VEVENT', 'END:VCALENDAR', '',

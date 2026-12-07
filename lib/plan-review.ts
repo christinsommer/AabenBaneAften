@@ -1,9 +1,11 @@
 import {manualPlanInput, withoutEmptyMatches, spouseTogether, minutes, scoreMatch, validateOptimizerInput, validateProposal, type OptimizerInput, type ProposedMatch} from './optimizer.ts';
+import {matchFormat} from './match-format.ts';
 
 export type PlanIssue = {matchIndex: number; playerIds: number[]; message: string};
 export function reviewPlan(plan: ProposedMatch[], input: OptimizerInput) {
   input = manualPlanInput(plan, input);
   validateOptimizerInput(input);
+  const format=matchFormat(input.format),occupiedMinutes=format.matchMinutes+format.changeoverMinutes;
   if (!Array.isArray(plan) || !plan.length || plan.length > input.slots.length || plan.some(m =>
     !m || !Array.isArray(m.team1) || !Array.isArray(m.team2) || m.team1.length > 2 || m.team2.length > 2 ||
     [...m.team1, ...m.team2].some(id => !Number.isSafeInteger(id)))) throw new Error('Ugyldig kampplan.');
@@ -24,12 +26,12 @@ export function reviewPlan(plan: ProposedMatch[], input: OptimizerInput) {
     if (!input.slots.some(s => s.court === m.court && s.startTime === m.startTime)) add(index, ids, 'Banen er ikke reserveret på dette tidspunkt.');
     const complete = m.team1.length === m.team2.length && [1, 2].includes(m.team1.length);
     if (!complete) add(index, ids, 'Kampen skal være to mod to eller én mod én.');
-    if (complete && ids.length === 2 && start < minutes('20:30')) add(index, ids, 'Single er først tilladt fra kl. 20:30.');
+    if (complete && ids.length === 2 && (format.singlesAfter===null||start<minutes(format.singlesAfter))) add(index, ids, format.singlesAfter===null?'Turneringen tillader kun double.':`Single er først tilladt fra kl. ${format.singlesAfter}.`);
     for (const id of new Set(ids)) {
       const p = people.get(id);
       if (!p) { add(index, [id], 'Spilleren har ikke en gyldig tilmelding.'); continue; }
       if (ids.filter(other => other === id).length > 1) add(index, [id], 'Spilleren optræder flere gange i samme kamp.');
-      if (!p.availability.includes(m.startTime)) add(index, [id], 'Spilleren har ikke valgt dette tidspunkt.');
+      if (!p.availability.includes(m.startTime)) add(index, [id], input.format==='new_year'?'Tidspunktet er uden for turneringens runder.':'Spilleren har ikke valgt dette tidspunkt.');
       const uses = appearances.get(id) ?? [];
       uses.push({index, start}); appearances.set(id, uses);
     }
@@ -60,9 +62,9 @@ export function reviewPlan(plan: ProposedMatch[], input: OptimizerInput) {
     return complete ? scoreMatch(m, input, plan).score : null;
   });
   for (const [id, uses] of appearances) {
-    if (uses.length > people.get(id)!.requestedHours) for (const use of uses) add(use.index, [id], 'Spilleren får flere timer end ønsket.');
+    if (uses.length > people.get(id)!.requestedHours) for (const use of uses) add(use.index, [id], input.format==='new_year'?'Spilleren får flere end tre kampe.':'Spilleren får flere timer end ønsket.');
     for (let a = 0; a < uses.length; a++) for (let b = a + 1; b < uses.length; b++) {
-      if (Math.abs(uses[a].start - uses[b].start) < 60) {
+      if (Math.abs(uses[a].start - uses[b].start) < occupiedMinutes) {
         add(uses[a].index, [id], 'Spilleren har overlappende kampe.');
         add(uses[b].index, [id], 'Spilleren har overlappende kampe.');
       }
@@ -70,7 +72,7 @@ export function reviewPlan(plan: ProposedMatch[], input: OptimizerInput) {
   }
   for (let a = 0; a < plan.length; a++) for (let b = a + 1; b < plan.length; b++) {
     if (!(plan[a].team1.length + plan[a].team2.length) || !(plan[b].team1.length + plan[b].team2.length)) continue;
-    if (plan[a].court === plan[b].court && Math.abs(minutes(plan[a].startTime) - minutes(plan[b].startTime)) < 60)
+    if (plan[a].court === plan[b].court && Math.abs(minutes(plan[a].startTime) - minutes(plan[b].startTime)) < occupiedMinutes)
       for (const index of [a, b]) add(index, [...plan[index].team1, ...plan[index].team2], 'To kampe overlapper på samme bane.');
   }
   const key = (m: ProposedMatch) => JSON.stringify([m.court, m.startTime, [m.team1.slice().sort((a,b)=>a-b), m.team2.slice().sort((a,b)=>a-b)].sort()]);

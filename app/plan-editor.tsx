@@ -14,7 +14,8 @@ type EditContext = Review & {matches: ProposedMatch[]; players: {id: number; nam
   locked: ProposedMatch[]; weights: AlgorithmWeights; fingerprint: string};
 const slotKey = (s: PlayerSlot) => `${s.match}:${s.team}:${s.slot}`;
 
-export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh, onPendingChange, contacts}: {
+export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh, onPendingChange, contacts,format}: {
+  format?:'new_year';
   event: {id: number; status: string; importedKampplan?: string}; rows: Record<string, unknown>[]; scores?: (number | null)[];
   weights?: AlgorithmWeights; busy: boolean; isOpen: boolean; refresh: () => unknown;
   onPendingChange: (pending: boolean) => void; contacts?: PlanContact[];
@@ -131,7 +132,7 @@ export function PlanEditor({event, rows, scores, weights, busy, isOpen, refresh,
     {isOpen && <p className="text-sm text-slate-600">Luk tilmeldingen før redigering.</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {editing && <p className="text-sm text-slate-600">Træk en spiller hen på en anden for at bytte plads, eller hen på et tomt felt for at flytte. Du kan også trykke på spilleren og derefter på destinationen, også med tastatur. Låste kampe kan ikke flyttes. Ændringer gemmes først efter kontrol.</p>}
-    {editing && <p className="text-sm text-slate-600">Vælg en spiller og tryk “Fjern spiller” øverst for kun at fjerne spilleren fra den valgte kamp. Vælg en plads for at indsætte et medlem fra medlemslisten. Medlemmer uden tilmelding kan også vælges; der oprettes ikke en tilmelding. Helt tomme kampe fjernes ved gemning, så banen bliver ledig.</p>}
+    {editing && <p className="text-sm text-slate-600">{format==='new_year'?'Kun tilmeldte deltagere kan vælges. Alle skal beholde det fastlagte antal kampe; alle ændringer kontrolleres før gemning.':'Vælg en spiller og tryk “Fjern spiller” øverst for kun at fjerne spilleren fra den valgte kamp. Vælg en plads for at indsætte et medlem fra medlemslisten. Medlemmer uden tilmelding kan også vælges; der oprettes ikke en tilmelding. Helt tomme kampe fjernes ved gemning, så banen bliver ledig.'}</p>}
     {draft && <p role="status" className="text-sm text-slate-600">{history.length ? `${history.length} ${history.length===1?'ændring kan':'ændringer kan'} fortrydes, én ad gangen.` : 'Ingen ændringer at fortryde.'} Historikken gælder denne redigering og nulstilles ved gemning eller annullering.</p>}
     {editing && selected && draft && <div className="flex flex-wrap items-end gap-2 rounded border p-3">
       <label className="grid min-w-0 flex-1 gap-1 text-sm">Indsæt medlem på bane {draft[selected.match].court}, kl. {draft[selected.match].startTime}, hold {selected.team+1}, plads {selected.slot+1}

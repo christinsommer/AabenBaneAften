@@ -11,9 +11,10 @@ public record Round(string Date, HistoryMatch[] Matches);
 public record Weights(int FactorMatchDifference = 40, int FactorSameTeamLastWeek = 20, int FactorSameTeam3Weeks = 10, int FactorOpponentLastWeek = 5, int FactorDoubleSameSex = 5, int FactorSingle = 10, int Factor3OfAKind = 30, int FactorAge = 0, int FactorSameTeamDifference = 15, int FactorDistanceSameTeamA = 2, int FactorOpponentThisWeek = 5);
 public record OptimizerResources(int Cpu = 4, int Seconds = 600);
 public record OptimizerPriority(string Id, bool? Enabled);
-public record Input(Player[] Players, Slot[] Slots, Round[] History, Match[] Locked, Weights Weights, OptimizerResources? OptimizerResources = null, string[][]? ForbiddenMemberPairs = null, OptimizerPriority[]? OptimizerPriorities = null);
+public record Input(Player[] Players, Slot[] Slots, Round[] History, Match[] Locked, Weights Weights, OptimizerResources? OptimizerResources = null, string[][]? ForbiddenMemberPairs = null, OptimizerPriority[]? OptimizerPriorities = null, string? Format = null);
 public record Stage(string Name, long Value, string Status);
-public record Result(Match[] Matches, string Status, Stage[] Stages, long Score, double Seconds, int PriorityProtocol = 1);
+public record Result(Match[] Matches, string Status, Stage[] Stages, long Score, double Seconds, int PriorityProtocol = 1, int FormatProtocol = 1, int? AllocatedMatches = null, bool FallbackFromThreeInfeasible = false);
+public sealed class InfeasiblePlanException(string message) : ArgumentException(message);
 
 public static class Scheduler
 {
@@ -41,10 +42,21 @@ public static class Scheduler
         var resources = input.OptimizerResources ?? new OptimizerResources();
         if (resources.Cpu is < 1 or > 32 || resources.Seconds is < 1 or > 900)
             throw new ArgumentException("CPU skal være 1–32 og tid 1–900 sekunder.");
-        return SolveWithResources(input, seconds ?? resources.Seconds, resources.Cpu, cancellation);
+        if(input.Format is not (null or "weekly" or "new_year"))throw new ArgumentException("Ukendt kampformat.");
+        double budget=seconds ?? resources.Seconds;
+        if(input.Format!="new_year")return SolveWithResources(input,budget,resources.Cpu,cancellation);
+        var timer=Stopwatch.StartNew();
+        try {return SolveWithResources(input,budget,resources.Cpu,cancellation,3) with {AllocatedMatches=3};}
+        catch(InfeasiblePlanException) {
+            // Only a proof of infeasibility permits fallback; timeout/unknown does not.
+            var remaining=budget-timer.Elapsed.TotalSeconds;
+            if(remaining<0.1)throw new ArgumentException("Tre kampe er umuligt, men tiden rakte ikke til at undersøge to. Prøv igen.");
+            try {return SolveWithResources(input,remaining,resources.Cpu,cancellation,2) with {AllocatedMatches=2,FallbackFromThreeInfeasible=true,Seconds=timer.Elapsed.TotalSeconds};}
+            catch(InfeasiblePlanException) {throw new ArgumentException("Der kan hverken gives tre eller to kampe til alle. Kontrollér antal deltagere, baner og kampregler.");}
+        }
     }
 
-    static Result SolveWithResources(Input input, double seconds, int cpu, CancellationToken cancellation)
+    static Result SolveWithResources(Input input, double seconds, int cpu, CancellationToken cancellation, int? equalMatches = null)
     {
         var priorities = input.OptimizerPriorities ?? DefaultPriorities();
         if (priorities.Length != PriorityIds.Length || priorities.Any(p => p is null || p.Enabled is null || !PriorityIds.Contains(p.Id)) || priorities.Select(p => p.Id).Distinct().Count() != PriorityIds.Length)
@@ -52,11 +64,21 @@ public static class Scheduler
         if (input.Players is null || input.Slots is null || input.History is null || input.Locked is null || input.Weights is null)
             throw new ArgumentException("Ufuldstændige beregningsdata.");
         var players = input.Players;
+        bool tournament=input.Format=="new_year";
+        int matchMinutes=tournament?25:60,changeover=tournament?5:0,maxRest=tournament?35:30;
+        int occupiedMinutes=matchMinutes+changeover;
         if (input.ForbiddenMemberPairs is { } pairs && (pairs.Length > 1000 || pairs.Any(pair => pair is null || pair.Length != 2 || pair.Any(string.IsNullOrWhiteSpace) || pair[0] == pair[1])))
             throw new ArgumentException("Ugyldige spillerpar.");
         if (players.Length > 200 || input.Slots.Length > 32 || input.History.Length > 3 || players.Select(p => p.Id).Distinct().Count() != players.Length)
             throw new ArgumentException("Ugyldigt antal spillere, banetider eller historikrunder.");
         var w = input.Weights;
+        if(tournament) {
+            var starts=input.Slots.Select(s=>Minutes(s.StartTime)).Distinct().Order().ToArray();
+            if(starts.Length!=3||starts[1]-starts[0]!=30||starts[2]-starts[1]!=30||starts[2]+25>=1440||input.History.Length!=0)
+                throw new ArgumentException("Turneringen kræver tre runder med 30 minutters mellemrum og ingen fælles historik.");
+            if(players.Any(p=>p.RequestedHours!=3||p.Availability is null||p.Availability.Distinct().Count()!=3||p.Availability.Any(time=>!input.Slots.Any(s=>s.StartTime==time))))
+                throw new ArgumentException("En turneringsdeltager skal være til rådighed i alle tre runder.");
+        }
         if (new[] {w.FactorOpponentThisWeek, w.FactorDistanceSameTeamA, w.FactorMatchDifference, w.FactorSameTeamDifference, w.FactorSameTeamLastWeek, w.FactorSameTeam3Weeks, w.FactorOpponentLastWeek, w.FactorDoubleSameSex, w.FactorSingle, w.Factor3OfAKind, w.FactorAge}.Any(v => Math.Abs((long)v) > 1_000_000))
             throw new ArgumentException("Ugyldige vægte.");
         foreach (var p in players)
@@ -99,7 +121,7 @@ public static class Scheduler
         {
             used[s] = model.NewBoolVar($"used{s}"); doubles[s] = model.NewBoolVar($"double{s}");
             model.Add(doubles[s] <= used[s]);
-            if (Minutes(slots[s].StartTime) < Minutes("20:30")) model.Add(doubles[s] == used[s]);
+            if (tournament || Minutes(slots[s].StartTime) < Minutes("20:30")) model.Add(doubles[s] == used[s]);
             for (int p = 0; p < players.Length; p++)
             {
                 present[p, s] = model.NewBoolVar($"p{p}s{s}");
@@ -208,13 +230,14 @@ public static class Scheduler
         {
             hours[p] = model.NewIntVar(0, players[p].RequestedHours, $"hours{p}");
             model.Add(hours[p] == LinearExpr.Sum(Enumerable.Range(0, slots.Length).Select(s => present[p, s])));
-            // Every 30-minute boundary is a clique of mutually overlapping one-hour matches.
+            if(equalMatches is { } target)model.Add(hours[p]==target);
+            // Every configured boundary is a clique of matches occupying play plus changeover time.
             foreach (var time in slots.Select(s => Minutes(s.StartTime)).Distinct())
-                model.Add(LinearExpr.Sum(Enumerable.Range(0, slots.Length).Where(s => Minutes(slots[s].StartTime) <= time && Minutes(slots[s].StartTime) + 60 > time).Select(s => present[p, s])) <= 1);
+                model.Add(LinearExpr.Sum(Enumerable.Range(0, slots.Length).Where(s => Minutes(slots[s].StartTime) <= time && Minutes(slots[s].StartTime) + occupiedMinutes > time).Select(s => present[p, s])) <= 1);
             // Distant selected matches require another selected match between them.
-            // This bounds consecutive starts to 90 minutes (60 play + 30 rest).
+            // Bound consecutive starts by play time plus the format's permitted rest.
             for (int a = 0; a < slots.Length; a++) for (int b = a + 1; b < slots.Length; b++)
-                if (Minutes(slots[b].StartTime) - Minutes(slots[a].StartTime) > 90)
+                if (Minutes(slots[b].StartTime) - Minutes(slots[a].StartTime) > matchMinutes+maxRest)
                     model.Add(present[p, a] + present[p, b] <= 1 + LinearExpr.Sum(
                         Enumerable.Range(0, slots.Length).Where(s =>
                             Minutes(slots[s].StartTime) > Minutes(slots[a].StartTime) &&
@@ -227,7 +250,7 @@ public static class Scheduler
             }
         }
         for (int s = 0; s < slots.Length; s++) for (int other = s + 1; other < slots.Length; other++)
-            if (slots[s].Court == slots[other].Court && Math.Abs(Minutes(slots[s].StartTime) - Minutes(slots[other].StartTime)) < 60)
+            if (slots[s].Court == slots[other].Court && Math.Abs(Minutes(slots[s].StartTime) - Minutes(slots[other].StartTime)) < occupiedMinutes)
                 model.Add(used[s] + used[other] <= 1);
         foreach (var locked in input.Locked)
         {
@@ -312,8 +335,10 @@ public static class Scheduler
                     SetHint(model, solver);
                     if (status == CpSolverStatus.Optimal) break;
                 }
-                else if (candidateStatus != CpSolverStatus.Unknown)
-                    throw new ArgumentException(candidateStatus == CpSolverStatus.Infeasible ? "Ingen gyldig løsning. Kontrollér låste kampe." : "Ugyldig CP-SAT-model.");
+                else if (candidateStatus != CpSolverStatus.Unknown) {
+                    if(candidateStatus==CpSolverStatus.Infeasible&&best is null)throw new InfeasiblePlanException("Ingen gyldig løsning. Kontrollér låste kampe.");
+                    throw new ArgumentException("Ugyldig CP-SAT-model.");
+                }
             }
             if (status is not (CpSolverStatus.Optimal or CpSolverStatus.Feasible))
             {

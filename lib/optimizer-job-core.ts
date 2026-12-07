@@ -4,6 +4,7 @@ import {events, matches, feedback, substitutions, optimizerJobs} from '../db/sch
 import {proposalRows, scoreMatch, validateProposal, type OptimizerInput} from './optimizer';
 import {applyCourtOrder, type CourtOrder} from './court-order';
 import {optimizerMembersSql, optimizerScheduleSql, optimizerSignupsSql} from './optimizer-revision';
+import {assertFormatResult} from './match-format';
 
 export type OptimizerSnapshot = {
   input: OptimizerInput; names: [number,string][]; courtOrder: CourtOrder;
@@ -12,11 +13,13 @@ export type OptimizerSnapshot = {
 export const memberChangeWarning = 'Medlemsoplysninger blev ændret under beregningen. Kladden er beregnet med oplysningerne fra starttidspunktet. Kontrollér planen, eller lav en ny beregning, før du offentliggør den.';
 export const signupChangeWarning = 'Tilmeldingerne blev ændret under beregningen. Kladden bruger tilmeldingerne fra beregningens start. Kontrollér ændringerne, eller beregn igen før offentliggørelse.';
 
-export async function finishOptimizerJob(binding: D1Database, id: string, result: {matches: unknown; status: string; score: number}) {
+export async function finishOptimizerJob(binding: D1Database, id: string, result: {matches: unknown; status: string; score: number;formatProtocol?:number;allocatedMatches?:number|null;fallbackFromThreeInfeasible?:boolean}) {
   const db = drizzle(binding);
   const [job] = await db.select().from(optimizerJobs).where(eq(optimizerJobs.id,id));
   if (!job || !['queued','running'].includes(job.status)) return;
   const snapshot = JSON.parse(job.snapshot) as OptimizerSnapshot;
+  assertFormatResult(snapshot.input,result);
+  if(snapshot.input.format==='new_year')snapshot.input.equalMatchCount=result.allocatedMatches as 2|3;
   if (!['OPTIMAL','FEASIBLE'].includes(result.status)) throw new Error('Beregningen fandt ingen gyldig løsning.');
   const validated = validateProposal(result.matches,snapshot.input);
   // Explicit priorities belong to the solver; do not silently apply a disabled court objective.
@@ -25,12 +28,15 @@ export async function finishOptimizerJob(binding: D1Database, id: string, result
   const scores = plan.map(m=>scoreMatch(m,snapshot.input,plan).score);
   if (scores.reduce((a,b)=>a+b,0)!==result.score) throw new Error('Kontrol af kampscore fejlede.');
   const names = new Map(snapshot.names);
-  const summary = {status:result.status,score:result.score,historyDates:snapshot.input.history.map(r=>r.date),
+  const summary = {status:result.status,score:result.score,historyDates:snapshot.input.history.map(r=>r.date),format:snapshot.input.format,allocatedMatches:result.allocatedMatches,
     allocation:snapshot.input.players.map(p=>({id:p.id,name:names.get(p.id),memberNo:p.memberNo,status:p.status,signupOrder:p.signupOrder,
-      requested:p.requestedHours,assigned:plan.filter(m=>[...m.team1,...m.team2].includes(p.id)).length})),
+      requested:snapshot.input.format==='new_year'?result.allocatedMatches:p.requestedHours,assigned:plan.filter(m=>[...m.team1,...m.team2].includes(p.id)).length})),
   };
-  const rows = proposalRows(plan,new Map(snapshot.names)).map((row,index)=>({...row,_optimizerScore:scores[index],
-    ...(index===0?{_optimizerRevision:id,_optimizerWeights:snapshot.input.weights,_optimizerPriorities:snapshot.input.optimizerPriorities,_optimizerSummary:summary}:{}),
+  const rows = proposalRows(plan,new Map(snapshot.names),snapshot.input.format).map((row,index)=>({...row,_optimizerScore:scores[index],
+    ...(index===0?{_optimizerRevision:id,_optimizerWeights:snapshot.input.weights,_optimizerPriorities:snapshot.input.optimizerPriorities,_optimizerSummary:summary,
+      ...(snapshot.input.format?{_optimizerFormat:snapshot.input.format,_optimizerAllocatedMatches:result.allocatedMatches,_optimizerFallbackFromThreeInfeasible:result.fallbackFromThreeInfeasible,
+        _optimizerSlots:snapshot.input.slots.map(slot=>`${slot.court}/${slot.startTime}`).sort()}:{}),
+    }:{}),
   }));
   const serialized = JSON.stringify(rows);
   const active = sql`EXISTS (SELECT 1 FROM optimizer_jobs WHERE id=${id} AND status IN ('queued','running'))`;

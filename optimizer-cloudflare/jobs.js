@@ -47,6 +47,7 @@ export async function runOptimizerJob(env, id, step) {
       const solved = await response.json();
       if (input.optimizerPriorities && solved.priorityProtocol !== 1)
         return {failure:'Beregningstjenesten skal opdateres for at bruge den konfigurerede prioritering.'};
+      if(input.format==='new_year'&&solved.formatProtocol!==1)return {failure:'Beregningstjenesten skal opdateres til turneringsformatet.'};
       return solved;
     });
     if (result?.failure) throw new Error(result.failure);

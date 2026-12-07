@@ -66,8 +66,21 @@ export const pinResetTokens = sqliteTable("pin_reset_tokens", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("idx_pin_reset_tokens_player").on(t.playerId), index("idx_pin_reset_tokens_expires").on(t.expiresAt)]);
 
+export const arrangements = sqliteTable('arrangements', {
+  id: integer('id').primaryKey({autoIncrement:true}),
+  slug: text('slug').notNull(),
+  name: text('name').notNull(),
+  format: text('format', {enum:['weekly', 'new_year']}).notNull(),
+}, t => [uniqueIndex('idx_arrangements_slug').on(t.slug),
+  check('arrangements_format', sql`${t.format} IN ('weekly', 'new_year')`),
+]);
+
 export const events = sqliteTable("events", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  // Custom SQL triggers enforce membership (SQLite cannot add a populated FK
+  // column with a non-null default without rebuilding the existing table).
+  arrangementId: integer('arrangement_id').notNull().default(1),
+  formatConfig: text('format_config').notNull().default(''),
   date: text("date").notNull(),
   registrationOpensAt: text("registration_opens_at").notNull(),
   registrationClosesAt: text("registration_closes_at").notNull(),
@@ -81,7 +94,7 @@ export const events = sqliteTable("events", {
   testActive: integer("test_active", { mode: "boolean" }).notNull().default(false),
   archived: integer("archived", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [uniqueIndex("idx_events_date").on(t.date),
+}, (t) => [uniqueIndex("idx_events_arrangement_date").on(t.arrangementId, t.date),
   check("events_registration_override", sql`${t.registrationOverride} IN ('auto', 'open', 'closed')`),
 ]);
 
@@ -90,7 +103,8 @@ export const signups = sqliteTable("signups", {
   eventId: integer("event_id").notNull(),
   playerId: integer("player_id").notNull(),
   availability: text("availability").notNull(),
-  requestedHours: integer("requested_hours").notNull().default(1),
+  // NULL means simple participation; weekly preferences retain their numeric value.
+  requestedHours: integer("requested_hours").default(1),
   signupOrder: integer("signup_order"),
   status: text("status", { enum: ["active", "waitlist", "cancelled"] }).notNull().default("active"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

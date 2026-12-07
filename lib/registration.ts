@@ -42,12 +42,12 @@ export function registrationIsOpen(event: RegistrationWindow, now = Date.now()) 
 
 export const planningMessage = 'Planlægning af kampe er i gang. Afvent venligst, til den endelige kampplan er klar.';
 
-export function canEditSignup(event: RegistrationWindow, signup: {status:string;requestedHours:number}|null|undefined, now = Date.now()) {
+export function canEditSignup(event: RegistrationWindow, signup: {status:string;requestedHours:number|null}|null|undefined, now = Date.now()) {
   if (event.planningInProgress || event.status === 'cancelled') return false;
   if (registrationIsOpen(event, now)) return true;
   return event.status === 'draft'
     && (event.registrationOverride === 'closed' || now > Date.parse(event.registrationClosesAt))
-    && !!signup && ['active','waitlist'].includes(signup.status) && signup.requestedHours > 0;
+    && !!signup && ['active','waitlist'].includes(signup.status) && signup.requestedHours !== null && signup.requestedHours > 0;
 }
 
 export function firstMatchInstant(date: string, starts: readonly string[]) {

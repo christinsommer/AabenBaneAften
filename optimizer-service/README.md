@@ -119,3 +119,12 @@ The current health compatibility marker is `optional-ages-v8` in both the servic
 - `node scripts/check-plan-editor.mjs`: Windows Edge interaction checks using isolated fake data.
 
 Do not interpret local test success as a completed production rollout.
+
+
+## New Year tournament format
+
+Input format omitted or weekly retains the weekly rules. Explicit new_year requires three round starts 30 minutes apart, 25-minute doubles, five-minute changeovers and availability for every round. The internal RequestedHours=3 cap is not a member preference. History must be empty; the app excludes tournament matches from weekly history too.
+
+The solver first imposes exactly three matches per player. Only CP-SAT INFEASIBLE permits retry with exactly two per player using the remaining shared time budget. Unknown/timeout never permits fallback. If both counts are impossible, no partial/uneven plan is returned. A 35-minute rest between rounds 1 and 3 is valid. Other hard constraints, scoring factors and configured priorities remain in force.
+
+Result formatProtocol=1 identifies this contract. Tournament results include allocatedMatches (2 or 3) and fallbackFromThreeInfeasible=true for a two-match result. The app and durable job worker reject old or incompatible solver responses before saving. Deploy the app, worker and service coherently using the existing release workflow; old in-flight snapshots must be drained or rejected, not reinterpreted.

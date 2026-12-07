@@ -1,4 +1,6 @@
 "use client";
+import {ArrangementNavigation,TournamentWorkspace} from './tournament-workspace';
+import {arrangementHref} from '../lib/arrangements';
 import { FindReplacementButton } from './find-replacement-button';
 import {SpouseSearch} from './spouse-search';
 import {ForbiddenPairsForm} from './forbidden-pairs-form';
@@ -263,7 +265,14 @@ export default function OpenBaneApp() {
   return <>
     <PrivacyGate key={data.user.id} id={data.user.id}>{data.user.birthYear==null&&<BirthYearPrompt key={data.user.id} act={act} busy={busy}/>}</PrivacyGate>
     {registrationNotice && <div role="status" className="mx-auto max-w-5xl px-2 pt-4 sm:px-4"><p className="rounded-lg border border-green-200 bg-green-50 p-4 text-green-900">{registrationNotice}</p></div>}
-    {!data.event
+    {data.arrangement?.format==='new_year'
+      ? <TournamentWorkspace key={`${data.arrangement.id}:${data.event?.id??'empty'}`} data={data} act={act} busy={busy} error={error} refresh={refresh}
+          header={<MemberHeader title={data.arrangement.name} user={data.user} act={act} busy={busy} openProfile={openProfile} subtitle={data.event?niceDate(data.event.date):undefined}/>}
+          members={<MembersPanel data={data} act={act} busy={busy}/>}
+          settings={<><p className="my-3">Medlemsadgang og standardindstillinger er fælles. Baner, spilletider og tilmeldingsstandard herunder gælder Åben Bane Aften; turneringens egne tider og baner angives under Opsætning.</p>{data.user.isSuperAdmin&&<AdminManagers data={data} act={act} busy={busy}/>}<RegistrationDefaultsForm defaults={data.registrationDefaults} act={act} busy={busy}/><CourtOrderForm defaults={data.courtOrder} act={act} busy={busy}/><PlayTimesForm defaults={data.playTimes} act={act} busy={busy}/></>}
+          superadmin={<SuperAdminPanel data={data} act={act} busy={busy}/>}
+          privacy={<PrivacyAdmin/>} newsletter={<PrivacyAdmin mode="newsletter"/>}/>
+      : !data.event
       ? <EmptyCalendarDashboard data={data} act={act} busy={busy} error={error} openProfile={openProfile} />
       : <Dashboard data={data} act={act} busy={busy} error={error} openProfile={openProfile} refresh={refresh} refreshing={refreshing} />}
   </>;
@@ -637,11 +646,11 @@ function WaitlistPlayer({ player, compact = false }: any) {
   );
 }
 
-function MemberHeader({user,act,busy,openProfile=false,subtitle}:{user:any;act:AppAction;busy:boolean;openProfile?:boolean;subtitle?:string}) {
+function MemberHeader({user,act,busy,openProfile=false,subtitle,title='Åben Bane Aften'}:{user:any;act:AppAction;busy:boolean;openProfile?:boolean;subtitle?:string;title?:string}) {
   const [profileOpen,setProfileOpen]=useState(openProfile);
   useEffect(()=>{if(openProfile)setProfileOpen(true);},[openProfile]);
   return <header className="member-header"><div className="member-header-inner">
-    <div className="member-brand"><img src="/brand/icon-192.png" alt="" width="64" height="64"/><div><p>Åben Bane</p>{subtitle&&<small>{subtitle}</small>}</div></div>
+    <div className="member-brand"><img src="/brand/icon-192.png" alt="" width="64" height="64"/><div><p>{title==='Nytårsturnering'?<>Nytårs<wbr/>turnering</>:title}</p>{subtitle&&<small>{subtitle}</small>}</div></div>
     <div className="member-header-actions">
     <Button type="button" variant="ghost" size="icon" className="member-profile-button" aria-label="Log ud" title="Log ud" disabled={busy} onClick={()=>act({action:'logout'})}><LogOut aria-hidden="true"/></Button>
     <div className="member-profile-control">
@@ -681,6 +690,7 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
   return (
     <main className="member-app min-h-screen">
       <MemberHeader user={data.user} act={act} busy={busy} openProfile={openProfile} subtitle={niceDate(data.event.date)} />
+      <ArrangementNavigation current="aaben-bane-aften"/>
       <div className="member-shell mx-auto max-w-7xl">
         {error && (
           <p className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
@@ -709,6 +719,7 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
               <Trophy className="mr-2 h-4 w-4" />
               Kampplan
             </TabsTrigger>
+            <TabsTrigger value="event" className="px-3 py-2">Event</TabsTrigger>
             <TabsTrigger value="rules" className="member-rules-tab">Forklaring og regler</TabsTrigger>
             {data.user.role === "admin" && (
               <TabsTrigger value="admin" className="px-3 py-2">
@@ -728,6 +739,7 @@ function Dashboard({ data, act, busy, error, openProfile, refresh, refreshing }:
           <TabsContent value="plan">
             <PlanPanel data={data} userMatches={userMatches} act={act} busy={busy} />
           </TabsContent>
+          <TabsContent value="event"><EventPanel /></TabsContent>
           {data.user.role === "admin" && (
             <TabsContent value="admin">
               <AdminPanel data={data} act={act} busy={busy} refresh={refresh} refreshing={refreshing} />
@@ -788,11 +800,25 @@ function CalendarList({dates,currentId,act,busy=false}: {dates:CalendarDate[];cu
   </Card>;
 }
 
+function EventPanel() {
+  return <Tabs defaultValue="new-year" className="space-y-4">
+    <TabsList aria-label="Events">
+      <TabsTrigger value="new-year">Nytårsturnering</TabsTrigger>
+    </TabsList>
+    <TabsContent value="new-year" className="rounded-2xl bg-white p-5">
+      <h2 className="text-xl font-bold">Nytårsturnering</h2>
+      <p className="mt-2 text-sm text-slate-600">Skift til Nytårsturnering for tilmelding, kampplan og administration.</p>
+      <a href={arrangementHref('nytaarsturnering')} className="mt-3 inline-block rounded-lg bg-[#13375e] px-4 py-2 font-semibold text-white">Åbn Nytårsturnering</a>
+    </TabsContent>
+  </Tabs>;
+}
+
 function EmptyCalendarDashboard({data,act,busy,error,openProfile}: {
   data:{user:MemberProfile & {id:number;role:string;isSuperAdmin?:boolean};calendarDates:CalendarDate[];players?:MemberProfile[]};
   act:AppAction;busy:boolean;error:string;openProfile:boolean;
 }) {
   return <main className="member-app min-h-screen"><MemberHeader user={data.user} act={act} busy={busy} openProfile={openProfile} />
+    <ArrangementNavigation current="aaben-bane-aften"/>
     <div className="mx-auto max-w-5xl space-y-5 px-3 py-4">
       <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">Åben Bane</h1><Button variant="outline" onClick={()=>act({action:"logout"})}><LogOut className="mr-2 h-4 w-4"/>Log ud</Button></div>
       <p className="rounded-xl bg-white p-4">Der er ingen kommende spilledage på listen. Administratoren skal tilføje flere datoer. Du kan stadig ændre din profil.</p>
@@ -2000,7 +2026,7 @@ function SuperAdminPanel({data,act,busy}:any){
         action="set_event_optimizer_weights"
         title="Optimerings-faktorer"
         savedText="Optimerings-faktorerne er gemt."
-        description={`Faktorerne bruges af “Algoritme foreslå kampe” for spillerunden ${niceDate(data.event.date)}. Knapperne til beregning og eksport findes fortsat under Kampplan Admin.`}
+        description={`Faktorerne gælder ${data.arrangement?.name??'Åben Bane Aften'} den ${niceDate(data.event.date)}.`}
         descriptions={data.optimizerDescriptions}
         key={`${data.event.id}:${JSON.stringify(data.optimizerWeights)}`}
         defaults={data.optimizerWeights}
@@ -2009,7 +2035,7 @@ function SuperAdminPanel({data,act,busy}:any){
       />}
       <OptimizerPrioritiesForm key={JSON.stringify(data.optimizerPriorities)} defaults={data.optimizerPriorities} act={act} busy={busy} />
       <OptimizerResourcesForm key={JSON.stringify(data.optimizerResources)} defaults={data.optimizerResources} act={act} busy={busy} />
-      {data.event&&<ChatGptProposal data={data} act={act} busy={busy}/>}
+      {data.event&&data.arrangement?.format!=='new_year'&&<ChatGptProposal data={data} act={act} busy={busy}/>}
       <OptimizerDefaultsForm descriptions={data.optimizerDescriptions} key={JSON.stringify(data.optimizerDefaults)} defaults={data.optimizerDefaults} act={act} busy={busy} />
       <Card className="border-[#dce9e1]">
         <CardHeader>

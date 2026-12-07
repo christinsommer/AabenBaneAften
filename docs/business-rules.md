@@ -4,6 +4,8 @@ This guide describes implemented behavior. Danish labels identify the correspond
 
 ## Calendar and registration
 
+The following weekly rules apply to Åben Bane Aften. The app now has a separate Nytårsturnering workspace selected by URL; it shares member profiles and administrative rights but keeps its play day and registrations separate.
+
 The home page selects an active test event, otherwise the next non-archived, non-cancelled date from today in Copenhagen. Dates come from `events`; administrators add them explicitly. An empty future calendar does not remove access to profiles or privacy administration.
 
 Registration defaults open two days before play at 06:00 and close one day before at 12:00, interpreted in `Europe/Copenhagen`. Stored settings can override these defaults. Automatic draft events refresh their schedule until registration has started; manually customized schedules, test events, and published rounds are preserved. The event override can force open or closed; cancellation and planning in progress always close member registration.
@@ -17,6 +19,14 @@ After registration closes and before planning starts, existing active or waitlis
 Accepting **Algoritme foreslå kampe** creates a durable job and atomically sets the event's `planningInProgress` flag. Members see **Planlægning af kampe er i gang. Afvent venligst, til den endelige kampplan er klar.** Self-service wish edits/removal and waitlist entry are blocked, including from stale browser pages. Administrators cannot add members to the waitlist while the flag is set. Other authorized administrative corrections remain available.
 
 The flag stays set when a calculation completes or fails, until **Offentliggør kampplan** clears it. Publication restores normal late-waitlist eligibility but does not reopen active wish editing. A new calculation sets the flag again. Rejected startup requests that never create a job do not set it.
+
+## Simple tournament registration
+
+Nytårsturnering has one play day and three 25-minute rounds separated by five-minute changeovers. An administrator explicitly enters courts and registration dates/times; new setup starts with registration closed. Members opt in without selecting hours, times, or number of matches. Their signup represents availability for the entire tournament.
+
+Members can withdraw until planning starts, even after registration closes. The write atomically checks the planning lock and signup state; publication must not reopen withdrawal. Admin and SuperAdmin can register/withdraw active members before and after planning, including after publication, when no calculation is queued/running. Members cannot join after planning begins. Courts may also be corrected between calculations; dates/round times and registration dates remain fixed after calculation starts. Cancelled participation relinquishes queue order; rejoining receives a new position.
+
+Tournament calculation first requires three matches per participant. Only proven infeasibility allows fallback to exactly two each; if two is impossible, it returns an error and preserves the previous plan. Timeouts never justify fallback. Doubles only, with no shared history in either direction. A 35-minute pause (rounds 1 and 3) is allowed. A published plan becomes hidden from members when participants/courts no longer match it; correct or recalculate and publish again. Manual draft editing retains the allocated match count and cannot add unregistered players. See the [implementation record](event-implementation-plan.md#implementation-record) for current scope and remaining steps.
 
 ## Ranking and age
 

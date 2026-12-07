@@ -11,13 +11,17 @@ test('privacy: consistent backup, isolated restore, additive migration and repet
  const dir=mkdtempSync(join(tmpdir(),'hik-privacy-'));const source=new Database(join(dir,'source.sqlite'));
  try{
   source.exec('CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY,name TEXT UNIQUE,applied_at TEXT)');
-  for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')&&!f.startsWith('0016')&&!f.startsWith('0021')).sort()){
+  // Model an actual old database: a contiguous prefix, not later migrations
+  // without the privacy tables/triggers that those migrations depend on.
+  for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')&&f<'0016').sort()){
    for(const s of migrationStatements(readFileSync(`drizzle/${f}`,'utf8')))source.exec(s);
    source.prepare('INSERT INTO d1_migrations(name) VALUES(?)').run(f);
   }
   source.exec("INSERT INTO players(member_no,name,email,gender,self_level,pin_hash) VALUES('test','Synthetic Test','synthetic@example.test','K','B','synthetic-hash')");
-  const before=fingerprint(source);await source.backup(join(dir,'backup.sqlite'));const restored=new Database(join(dir,'backup.sqlite'));
-  try{assert.deepEqual(fingerprint(restored),before);applyPending(restored);for(const [table,value]of Object.entries(before))assert.deepEqual(fingerprint(restored)[table],value);const first=fingerprint(restored);applyPending(restored);assert.deepEqual(fingerprint(restored),first);assert.equal(restored.pragma('integrity_check',{simple:true}),'ok');}finally{restored.close();}
+  const before=fingerprint(source);
+  const columns=Object.fromEntries(Object.keys(before).map(table=>[table,source.prepare(`PRAGMA table_info("${table}")`).all().map(column=>column.name)]));
+  await source.backup(join(dir,'backup.sqlite'));const restored=new Database(join(dir,'backup.sqlite'));
+  try{assert.deepEqual(fingerprint(restored),before);applyPending(restored);assert.deepEqual(fingerprint(restored,columns),before);const first=fingerprint(restored);applyPending(restored);assert.deepEqual(fingerprint(restored),first);assert.equal(restored.pragma('integrity_check',{simple:true}),'ok');}finally{restored.close();}
   const tables=source.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all();
   let dump='PRAGMA foreign_keys=OFF;\n';
   for(const t of tables){dump+=t.sql+';\n';for(const row of source.prepare(`SELECT * FROM "${t.name}"`).all())dump+=`INSERT INTO "${t.name}" VALUES(${Object.values(row).map(v=>v===null?'NULL':typeof v==='number'?v:"'"+String(v).replaceAll("'","''")+"'").join(',')});\n`;}

@@ -9,6 +9,29 @@ public static class SelfTests
     static int Count(Result result, int id) => result.Matches.Count(m => m.Team1.Contains(id) || m.Team2.Contains(id));
     public static void Run()
     {
+        string[] tournamentTimes=["16:00","16:30","17:00"];
+        var tournamentSlots=tournamentTimes.Select(time=>new Slot(1,time)).ToArray();
+        var tournament=Data(Enumerable.Range(1,4).Select(id=>P(id,3,tournamentTimes)).ToArray(),tournamentSlots) with {Format="new_year"};
+        var three=Scheduler.Solve(tournament,20);
+        Check(three.AllocatedMatches==3&&Enumerable.Range(1,4).All(id=>Count(three,id)==3)&&three.Matches.All(m=>m.Team1.Length==2),"Tournament: three doubles for every participant");
+        var two=Scheduler.Solve(tournament with {Players=Enumerable.Range(1,6).Select(id=>P(id,3,tournamentTimes)).ToArray()},20);
+        Check(two.FormatProtocol==1&&two.AllocatedMatches==2&&two.FallbackFromThreeInfeasible&&Enumerable.Range(1,6).All(id=>Count(two,id)==2),"Tournament: proven three-match infeasibility falls back to exactly two, including round 1+3");
+        bool tournamentRejected=false;
+        try{Scheduler.Solve(tournament with {Players=Enumerable.Range(1,5).Select(id=>P(id,3,tournamentTimes)).ToArray()},20);}catch(ArgumentException error){tournamentRejected=error.Message.Contains("hverken");}
+        Check(tournamentRejected,"Tournament: fail instead of allocating uneven numbers of matches");
+        tournamentRejected=false;
+        try{Scheduler.Solve(tournament with {Format="unknown"},20);}catch(ArgumentException){tournamentRejected=true;}
+        Check(tournamentRejected,"Unknown format is rejected");
+        tournamentRejected=false;
+        try{Scheduler.Solve(tournament with {Slots=tournamentSlots[..2]},20);}catch(ArgumentException){tournamentRejected=true;}
+        Check(tournamentRejected,"Tournament requires exactly three rounds");
+        tournamentRejected=false;
+        try{Scheduler.Solve(tournament with {History=[new("2020-01-01",[])]},20);}catch(ArgumentException){tournamentRejected=true;}
+        Check(tournamentRejected,"Tournament rejects shared history");
+        tournamentRejected=false;
+        try{Scheduler.Solve(tournament,0);}catch(ArgumentException error){tournamentRejected=error is not InfeasiblePlanException&&error.Message.Contains("tidsgrænsen");}
+        Check(tournamentRejected,"Exhausted time budget never falls back to two without infeasibility proof");
+        Console.WriteLine("PASS: tournament format, all-three/all-two fallback, doubles only, 35-minute rest and infeasibility.");
         var oneCourt = new[] { new Slot(1, "18:00") };
         var priorityInput = Data([P(1, status:"active"), P(2, status:"active"), P(3, status:"active"), P(4, status:"active"), P(5, status:"waitlist"), P(6, status:"waitlist"), P(7, status:"waitlist"), P(8, status:"waitlist")], oneCourt);
         var defaults = Scheduler.DefaultPriorities();

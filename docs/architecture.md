@@ -38,6 +38,8 @@ The website owns authentication, registration, validation, and publishing. The s
 
 Authorization is action-specific inside each handler; this table is not a permission grant.
 
+The main app API takes request-local `arrangement` (slug) and optional `eventId` query parameters, resolved by `lib/arrangement-context.ts`. Missing selection defaults to Åben Bane Aften. Full document navigation switches the workspace; separate tabs can retain independent selection. `lib/tournament-server.ts` implements the single-day setup, participation-only state/actions, and atomic registration guards. Weekly actions cannot be used to mutate a tournament through a forged context. Member accounts and administrative permissions remain shared. Tournament jobs use the same durable infrastructure with an explicit new_year format, equal allocation and isolated history. Shared TypeScript/C# rules validate 25-minute doubles; exports, calendar and mail links retain arrangement identity. See the [implementation record](event-implementation-plan.md#implementation-record).
+
 ## Login presentation and app identity
 
 The unauthenticated view in `app/open-bane-app.tsx` uses the approved Åben Bane artwork and styles scoped under `.login-page` in `app/globals.css`. Members and administrators share the same membership-number/PIN form; administrator MFA continues in `app/mfa-screen.tsx`. “Opret profil” opens the existing registration flow, not a separate account system.

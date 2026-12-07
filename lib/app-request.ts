@@ -2,7 +2,11 @@ export async function appRequest(payload?: Record<string, unknown>) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
   try {
-    const response = await fetch("/api/app", {
+    // A full document navigation changes arrangement; each tab owns its URL.
+    const query = typeof window === 'undefined' ? new URLSearchParams() : new URLSearchParams(window.location.search);
+    const context = new URLSearchParams();
+    for (const key of ['arrangement','eventId']) if(query.has(key))context.set(key,query.get(key)!);
+    const response = await fetch(`/api/app${context.size?`?${context}`:''}`, {
       cache: "no-store",
       credentials: "same-origin",
       signal: controller.signal,

@@ -20,10 +20,11 @@ Christin
 Åben Bane Aften`;
 
 const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export function planEmail(to:string,date:string) {
+export type PlanArrangement={name:string;slug:string;eventId:number};
+export function planEmail(to:string,date:string,arrangement?:PlanArrangement) {
   const label=new Date(`${date}T12:00:00Z`).toLocaleDateString('da-DK',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Copenhagen'});
-  const link=`https://aabenbaneaften.dk/?view=plan&mine=1&date=${encodeURIComponent(date)}`;
-  const fill=(text:string)=>text.replaceAll('{date}',label).replaceAll('{link}',link);
+  const link=`https://aabenbaneaften.dk/?view=plan&mine=1&date=${encodeURIComponent(date)}${arrangement?`&arrangement=${encodeURIComponent(arrangement.slug)}&eventId=${arrangement.eventId}`:''}`;
+  const fill=(text:string)=>text.replaceAll('{date}',label).replaceAll('{link}',link).replaceAll('Åben Bane Aften',arrangement?.name??'Åben Bane Aften');
   const text=fill(planEmailText);
   const html=escapeHtml(text).replace(escapeHtml(link),`<a href="${escapeHtml(link)}">Se mine kampe</a>`).split('\n\n').map(p=>`<p>${p.replaceAll('\n','<br>')}</p>`).join('');
   return {to,subject:fill(planEmailSubject),text,html};

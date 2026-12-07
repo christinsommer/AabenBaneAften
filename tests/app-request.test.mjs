@@ -37,3 +37,18 @@ test('requests time out instead of leaving login pending', async (t) => {
   t.mock.timers.tick(20000);
   await result;
 });
+
+test('each request follows its tab URL and forwards only arrangement context',async t=>{
+  const original=globalThis.window;
+  try {
+    globalThis.window={location:{search:'?arrangement=nytaarsturnering&eventId=200&reset=private&mine=1'}};
+    const calls=[];
+    t.mock.method(globalThis,'fetch',async(url,options)=>{calls.push({url,options});return Response.json({authenticated:true});});
+    await appRequest({action:'simple_signup',eventId:200,participating:true});
+    globalThis.window.location.search='?arrangement=aaben-bane-aften&eventId=100';
+    await appRequest();
+    assert.equal(calls[0].url,'/api/app?arrangement=nytaarsturnering&eventId=200');
+    assert.equal(calls[1].url,'/api/app?arrangement=aaben-bane-aften&eventId=100');
+    assert.equal(JSON.parse(calls[0].options.body).participating,true);
+  } finally {if(original===undefined)delete globalThis.window;else globalThis.window=original;}
+});

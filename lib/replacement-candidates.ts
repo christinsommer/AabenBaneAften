@@ -1,5 +1,5 @@
 type Member = {id: number; name: string};
-type Signup = {playerId: number; status: string; requestedHours: number};
+type Signup = {playerId: number; status: string; requestedHours: number|null};
 type StoredMatch = {startTime: string; playerIds: string};
 type Slot = {start: number; end: number; ids: number[]};
 export type ReplacementCandidate = Member & {requested: number; assigned: number; times: string[]};
@@ -23,6 +23,7 @@ export function replacementCandidates(userId: number, members: Member[], signups
   const own = slots.filter(slot => slot.ids.includes(userId));
   if (!own.length) return [];
   return signups.flatMap(signup => {
+    if(signup.requestedHours===null)return [];
     if (signup.playerId === userId || !['active', 'waitlist'].includes(signup.status) || (imported.length && ambiguous.has(signup.playerId))) return [];
     const member = members.find(m => m.id === signup.playerId);
     if (!member) return [];

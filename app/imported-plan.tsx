@@ -6,7 +6,7 @@ import { MatchCalendarButton } from '../components/match-calendar-button';
 import { PlayerContact, contactByName, type PlanContact } from '../components/player-contact';
 import type { CalendarPlayer } from '../lib/match-calendar';
 
-export function ImportedPlanTable({ rows, scores, distanceNames, calendarDate, calendarPlayers = [], contacts = [] }: { rows: Record<string, unknown>[]; scores?: (number | null)[]; distanceNames?: string[][]; calendarDate?: string; contacts?: PlanContact[]; calendarPlayers?: CalendarPlayer[] }) {
+export function ImportedPlanTable({ rows, scores, distanceNames, calendarDate, calendarPlayers = [], contacts = [],arrangementName }: { rows: Record<string, unknown>[]; scores?: (number | null)[]; distanceNames?: string[][]; calendarDate?: string; contacts?: PlanContact[]; calendarPlayers?: CalendarPlayer[];arrangementName?:string }) {
   rows = normalizeKampplanRows(rows);
   const value = (row: Record<string, unknown>, key: string) => {
     const text = String(row[key] ?? '').trim();
@@ -41,7 +41,7 @@ export function ImportedPlanTable({ rows, scores, distanceNames, calendarDate, c
               </td>)}
               {scores && <td className="px-1 py-2 text-xs font-semibold" title={scores[index] == null ? 'Score kan ikke beregnes med de tilgængelige medlems- og historikoplysninger.' : undefined}>{scores[index] ?? '–'}</td>}
               {calendarDate && <td className="px-1 py-2 align-middle"><MatchCalendarButton match={{
-                date: calendarDate, startTime: value(row, 'A'), endTime: value(row, 'B'),
+                date: calendarDate, startTime: value(row, 'A'), endTime: value(row, 'B'),arrangementName,
                 court: value(row, 'C'), players: ['D', 'E', 'F', 'G'].map(key => {
                   const name = value(row, key);
                   const normalize = (text: string) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('da-DK');

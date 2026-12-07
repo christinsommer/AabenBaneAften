@@ -9,7 +9,7 @@ import {planEmail} from '../lib/plan-email';
 const mailPreferenceKey='aabenbane.manual-plan-mail-client';
 type MailClient='outlook'|'apple-gmail';
 
-export function EmailPlanButton({eventId,date,signups,disabled}:{eventId:number;date:string;signups:readonly {signup:{status:string};player:{email:string}}[];disabled:boolean}) {
+export function EmailPlanButton({eventId,date,signups,disabled,arrangement}:{eventId:number;date:string;signups:readonly {signup:{status:string};player:{email:string}}[];disabled:boolean;arrangement?:{name:string;slug:string}}) {
   const [sending,setSending]=useState(false);
   const [message,setMessage]=useState('');
   const [failed,setFailed]=useState(false);
@@ -20,7 +20,7 @@ export function EmailPlanButton({eventId,date,signups,disabled}:{eventId:number;
   const requestId=useRef<string|null>(null);
   const pending=useRef(false);
   const manualRecipients=signups.filter(row=>row.signup.status==='active'||row.signup.status==='waitlist').map(row=>row.player.email);
-  const manualHref=bccMailtoHref(manualRecipients,planEmail('',date));
+  const manualHref=bccMailtoHref(manualRecipients,planEmail('',date,arrangement?{...arrangement,eventId}:undefined));
   function changeManualOpen(open:boolean) {
     if(open) {
       try {

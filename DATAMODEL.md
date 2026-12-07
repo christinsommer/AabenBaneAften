@@ -13,12 +13,13 @@ Do not infer the entire database from `db/schema.ts`. Several custom SQL tables 
 
 ## Table inventory
 
-There are 33 application/migration tables in the current migration set. SQLite and local Cloudflare metadata tables are engine-managed and are not business records.
+There are 34 application/migration tables in the current migration set. SQLite and local Cloudflare metadata tables are engine-managed and are not business records.
 
 | Table | Key / relationship | Purpose |
 | --- | --- | --- |
 | `players` | `id`; unique `member_no` | Identity, contact preferences, role, PIN hash, ranking, spouse choice |
-| `events` | `id`; unique `date` | Playing dates, registration windows, publication, imported plan |
+| `arrangements` | `id`; unique `slug` | Shared activity identity, display name, and format |
+| `events` | `id`; unique arrangement/date | Playing dates, registration windows, publication, imported plan |
 | `signups` | `id`; unique event/player and event/queue number | Requested hours, availability, status, priority |
 | `matches` | `id`; event and player IDs | Court, start time, participants, lock state |
 | `match_requests` | `id`; event and creator | Invitations by membership number and accepted player IDs |
@@ -74,13 +75,17 @@ Normal members do not receive administrator-only ranking fields or raw spouse co
 
 ## Registration and calendar
 
+Migration [0025](drizzle/0025_many_black_knight.sql) adds `arrangements` and `events.arrangement_id`, defaulting existing and legacy inserts to Åben Bane Aften (`id=1`). Nytårsturnering (`id=2`) is seeded as an arrangement without a play day. Date uniqueness is scoped to an arrangement. Custom triggers enforce valid arrangement membership, immutable play-day membership, and one play day for a `new_year` arrangement, including archived days. Referenced arrangements cannot be deleted or have their ID/format changed. These triggers avoid rebuilding populated core tables to add a foreign key.
+
+The application selects an arrangement through request-local URL context. Weekly dates remain isolated from single-day tournaments. Migration [0026](drizzle/0026_last_bedlam.sql) adds `events.format_config` for explicit tournament times/courts and permits NULL `signups.requested_hours` for simple registration. Its signup-table rebuild preserves rows and the AUTOINCREMENT high-water mark, restoring queue and closed-profile triggers. Additional SQL guards require NULL hours and empty availability for tournament registrations and numeric hours for weekly registrations. See the [implementation status and next steps](docs/event-implementation-plan.md#implementation-record).
+
 `events.date` is a date without a time. Registration deadlines represent instants and are calculated in `Europe/Copenhagen`, including daylight-saving transitions. `registration_override` is `auto`, `open`, or `closed`; cancelled events remain closed. `registration_schedule_custom` distinguishes an explicitly edited schedule from defaults.
 
 `events.planning_in_progress` is a non-null boolean integer, default false, exposed as `planningInProgress`. Migration [0024](drizzle/0024_planning_in_progress.sql) adds it and the custom `optimizer_jobs_start_planning` trigger. Inserting a queued/running job sets the event flag in the same transaction; rolling back the insert also rolls back the flag. Existing queued/running jobs are backfilled. Publication clears it; solver completion/failure does not. Member writes check the flag atomically. See [registration rules](docs/business-rules.md#calendar-and-registration).
 
 `is_test` marks a test event; `test_active` selects it for the home page. `archived` hides a date without deleting its registrations/history. Re-adding an archived date reuses its original record. The app selects existing dates; it does not generate a new season automatically.
 
-`signups.availability` is a JSON array of start-time strings. `requested_hours` is 0–3 at the application boundary. The API also exposes derived `nHours`, `nPossible`, and `szPossible`; it does not store a redundant availability count.
+For Åben Bane Aften, `signups.availability` is a JSON array of start-time strings and `requested_hours` is 0–3 at the application boundary. The weekly API also exposes derived `nHours`, `nPossible`, and `szPossible`; it does not store a redundant availability count. Simple tournament signups use NULL hours, `[]` availability, and participation status only. Their response does not derive fictitious hour preferences.
 
 ```json
 {"action":"signup","nHours":2,"nPossible":4,"szPossible":["18:30","19:00","19:30","20:00"]}

@@ -86,6 +86,15 @@ test('admin edits current signup wishes after closing registration, preserving s
       assert.equal((await post({action:'set_signup_status',status})).status,200,`admin can set ${status} after closing`);
       assert.equal((await read()).status,status);
     }
+    await db.prepare("INSERT INTO events(id,arrangement_id,date,registration_opens_at,registration_closes_at) VALUES(200,2,'2030-06-12','2030-06-10','2030-06-11')").run();
+    await db.prepare("INSERT INTO signups(id,event_id,player_id,requested_hours,availability,status) VALUES(200,200,1,NULL,'[]','active')").run();
+    const tournamentBefore=await db.prepare('SELECT * FROM signups WHERE id=200').first();
+    assert.equal((await post({action:'set_signup_status',signupId:200,status:'cancelled'})).status,404,'weekly administration cannot mutate tournament signups');
+    assert.deepEqual(await db.prepare('SELECT * FROM signups WHERE id=200').first(),tournamentBefore);
+    assert.equal((await post({action:'remove_date',eventId:200})).status,404,'weekly date administration cannot archive tournament');
+    const weeklyState=await (await post({action:'update_birth_year',birthYear:1980})).json();
+    assert.ok(weeklyState.calendarDates.every(row=>row.id!==200));
+    assert.ok(weeklyState.signupHistory.every(row=>row.event.id!==200));
   } finally {
     delete globalThis.__adminSignupTest;
     await proxy?.dispose();

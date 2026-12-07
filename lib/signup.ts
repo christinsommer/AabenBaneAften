@@ -53,8 +53,9 @@ export function signupInput(body: Record<string, unknown>, times: readonly strin
   return {nHours:nHours as SignupInput['nHours'],nPossible,szPossible:[...szPossible].sort()};
 }
 
-export function signupFields(row?: {requestedHours:number;availability:string;status?:string} | null) {
+export function signupFields(row?: {requestedHours:number|null;availability:string;status?:string} | null) {
   if (!row || row.status === 'cancelled') return {nHours:0,nPossible:0,szPossible:[] as string[]};
+  if(row.requestedHours===null)throw new Error('Enkel tilmelding har ingen timeønsker.');
   const szPossible: string[] = JSON.parse(row.availability);
   return {nHours:row.requestedHours,nPossible:szPossible.length,szPossible};
 }

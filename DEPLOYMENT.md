@@ -49,6 +49,20 @@ For the configurable-priority rollout, let queued/running jobs finish before dep
 
 ## Migration workflow
 
+### Arrangement and New Year tournament rollout
+
+This rollout needs migrations `0025_many_black_knight.sql` and `0026_last_bedlam.sql`, the website, optimizer Worker/Workflow code, and .NET container from the same reviewed revision. Migration 0025 backfills weekly arrangement membership; 0026 permits NULL hours for simple participation and rebuilds signup triggers. Neither creates a real tournament play day or opens registration.
+
+After deployment authorization, use the full release operation above, not the website-only command. Before starting, prevent new calculations and let queued/running jobs finish; inspect the target environment's job state through the existing operational workflow. The new arrangement/schedule revision rejects incompatible old snapshots. Do not retry an old snapshot as a tournament job. The result contract requires both `priorityProtocol: 1` and `formatProtocol: 1` for the tournament, including an explicit equal-allocation result.
+
+The ordered release remains: protected backup and isolated restore/rehearsal, migration, verification of original data, optimizer Worker/container deploy and health checks, website deploy, then website release-health verification. Local `release:check` rehearses upgrades on synthetic fixtures; it does not inspect the current Production database. The actual release must still rehearse its fresh target backup before applying migrations.
+
+Keep tournament registration closed until an administrator configures the confirmed 2026-12-31 16:00–17:30 play window, explicit courts, and opening/deadline in **Nytårsturnering → Admin → Opsætning**. Check member, Admin and configured SuperAdmin access, arrangement switching, and draft/publication identity in the intended environment. Live email delivery is a separate authorized operation; local tests mock it. Weekly import and replacement workflows are intentionally unavailable for the tournament; use participant corrections followed by recalculation/manual draft editing and publication.
+
+If rollout fails, stop at the failed step and preserve the backup, migration status and logs. A completed migration remains applied. Prefer fixing forward with schema-compatible code: after tournament signups exist, reverting to weekly-only code is unsafe because it assumes numeric hours and unscoped events. Do not delete the arrangement, day or registrations to recover the website. Close public registration when that action is still allowed, stop new calculations, and prepare a reviewed maintenance patch that disables tournament navigation and server mutations while preserving stored participation; hiding navigation alone does not block direct requests. Restore data only through the existing [recovery procedure](GDPR_BACKUP.md) after explicitly assessing later member/privacy changes. There is no automatic database rollback or implemented one-click tournament maintenance switch.
+
+### Generating and applying migrations
+
 The planning-state feature requires migration `0024_planning_in_progress.sql` before the updated website is served. It adds the event flag and the job-insertion trigger, including a backfill for existing queued/running jobs. Use the coordinated migration/deployment workflow; documentation and isolated tests do not apply this migration to Sandbox or Production.
 
 Edit the appropriate schema source and generate a new migration where applicable:

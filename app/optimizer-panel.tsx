@@ -9,7 +9,8 @@ type Job = {id:string;status:string;warning:string;error:string;summary?:{
   status:string;score:number;historyDates:string[];
   allocation:{id:number;name:string;memberNo:string;status:string;signupOrder:number;requested:number;assigned:number}[];
 }|null};
-export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
+export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh,format,arrangementName,allocation=[]}: {
+  format?:'new_year';arrangementName?:string;allocation?:{name:string;assigned:number}[];
   wishes: UnfulfilledWish[];
   event: {id:number;status:string;date:string}; rows:Record<string,unknown>[];
   isOpen:boolean; busy:boolean; refresh:()=>unknown;
@@ -20,7 +21,7 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
   const [error,setError] = useState('');
   const [exporting,setExporting] = useState(false);
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  useEffect(()=>{refreshRef.current=refresh;},[refresh]);
   const seenCompletion = useRef('');
   useEffect(()=>{
     let active=true, pending=false;
@@ -34,7 +35,7 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
         if (!response.ok) throw new Error(data.error || 'Status kunne ikke hentes.');
         if (!active) return;
         setJob(data.job); setError('');
-        if (data.job?.status==='completed' && seenCompletion.current!==data.job.id) {
+        if (data.job && ['completed','failed'].includes(data.job.status) && seenCompletion.current!==data.job.id) {
           seenCompletion.current=data.job.id;
           void refreshRef.current();
         }
@@ -62,8 +63,9 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
   async function exportPlan() {
     setExporting(true);setError('');
     try {
-      const {downloadKampplan}=await import('../lib/kampplan-export');
-      downloadKampplan(rows,event.date,wishes);
+      const {downloadKampplan,downloadTournamentPlan}=await import('../lib/kampplan-export');
+      if(format==='new_year')downloadTournamentPlan(rows,event.date,arrangementName??'Nytårsturnering',allocation);
+      else downloadKampplan(rows,event.date,wishes);
     } catch(e) {setError(e instanceof Error?e.message:'Kampplanen kunne ikke eksporteres.');}
     finally {setExporting(false);}
   }
@@ -75,7 +77,7 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
       </Button>
       <Button type="button" variant="outline" disabled={busy||exporting||!rows.length} onClick={()=>void exportPlan()}>{exporting?'Eksporterer…':'Eksporter kampplan'}</Button>
     </div>
-    <p className="text-sm text-slate-600">Første spilletime prioriteres før anden og tredje time for tilmeldte spillere. Derefter prioriteres flere kampe, kampscore og til sidst tidlige tider. Single er tilladt fra kl. 20:30, også på tværs af køn.</p>
+    <p className="text-sm text-slate-600">{format==='new_year'?'Kun double. Først forsøges tre kampe til alle; hvis det er umuligt, forsøges præcis to til alle. Kan heller ikke to opfyldes, gemmes intet nyt forslag. Ingen fælles kamphistorik bruges.':'Første spilletime prioriteres før anden og tredje time for tilmeldte spillere. Derefter prioriteres flere kampe, kampscore og til sidst tidlige tider. Single er tilladt fra kl. 20:30, også på tværs af køn.'}</p>
     {isOpen&&<p className="text-sm text-slate-600">Luk tilmeldingen, før du laver et kampforslag.</p>}
     {running&&<p role="status" className="text-sm">{job.status==='queued'?'Beregningen står i kø og starter automatisk. ':'Beregningen kører. '}Du kan skifte fane, logge ud eller låse telefonen. Kladden gemmes automatisk og kan ses her, når beregningen er færdig. Det tager normalt op til 12 minutter; ved midlertidige fejl forsøger serveren igen.</p>}
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -86,8 +88,8 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh}: {
       <p className="text-sm">{job.summary.status==='OPTIMAL'?'Optimal løsning fundet':'Gyldigt forslag fundet – optimalitet er ikke bevist'} · Samlet score: {job.summary.score}</p>
       <p className="text-sm">{job.summary.historyDates.length?`Historik: ${job.summary.historyDates.join(', ')}.`:'Ingen tidligere afholdte runder er tilgængelige.'}</p>
       <details open={job.summary.allocation.some(p=>p.assigned<p.requested)}>
-        <summary className="cursor-pointer font-semibold">Fordeling af ønskede timer</summary>
-        <ul className="space-y-1 text-sm">{job.summary.allocation.slice().sort((a,b)=>a.signupOrder-b.signupOrder).map(p=><li key={p.id} className={p.assigned<p.requested?'font-semibold text-amber-900':''}>#{p.signupOrder} · {p.name} ({p.memberNo}){p.status==='waitlist'?' · Venteliste':''}: {p.assigned} af {p.requested} timer</li>)}</ul>
+        <summary className="cursor-pointer font-semibold">{format==='new_year'?'Fordeling af kampe':'Fordeling af ønskede timer'}</summary>
+        <ul className="space-y-1 text-sm">{job.summary.allocation.slice().sort((a,b)=>a.signupOrder-b.signupOrder).map(p=><li key={p.id} className={p.assigned<p.requested?'font-semibold text-amber-900':''}>#{p.signupOrder} · {p.name} ({p.memberNo}){p.status==='waitlist'?' · Venteliste':''}: {p.assigned} af {p.requested} {format==='new_year'?'kampe':'timer'}</li>)}</ul>
       </details>
     </>}
   </section>;
