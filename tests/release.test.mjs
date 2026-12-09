@@ -35,7 +35,7 @@ test('release check never touches production; test, MFA, configuration and backu
     put('scripts/deploy-superadmin.mjs', scenario === 'config-fails' ? 'process.exit(1)' : '');
     put('scripts/optimizer-cloudflare.mjs', "import {appendFileSync} from 'node:fs'; appendFileSync('calls.txt','optimizer '+process.argv[2]+'\\n')");
     put('lib/release-info.json', '{}');
-    put('tests/example.test.mjs', scenario === 'test-fails' ? 'throw new Error("intentional failure")' : '');
+    put('tests/example.test.mjs', scenario === 'test-fails' ? 'throw new Error("intentional failure")' : `import assert from 'node:assert/strict'; assert.ok(process.execArgv.includes('--test-timeout=180000'),'release must bound individual tests');`);
     put('node_modules/@opennextjs/cloudflare/dist/cli/index.js', "require('node:fs').appendFileSync('calls.txt',process.argv[2]+'\\n')");
     put('node_modules/wrangler/bin/wrangler.js', "require('node:fs').appendFileSync('calls.txt',process.argv.slice(2).join(' ')+'\\n');process.exit(1)");
     try {

@@ -1,6 +1,6 @@
 # Shared arrangements and New Year tournament implementation plan
 
-Status: implementation steps 1–5 and local release verification complete. Not deployed. Courts and registration window must be configured explicitly in the intended environment. Updated 2026-12-07.
+Status: implementation steps 1–5 completed on 2026-12-07. Administrator timing controls added on 2026-12-09; repeat release verification before deployment. No deployment performed by this change.
 
 This is the authoritative plan for extending this installation with multiple arrangements. Existing behavior is documented in [architecture](architecture.md), [business rules](business-rules.md), and [optimizer jobs](optimizer-background-jobs.md). Follow [repository instructions](../AGENTS.md), [development](development.md), and the installed Next.js documentation when implementing.
 
@@ -18,8 +18,8 @@ In this document, an **arrangement** is the named activity selected in the UI. A
 - Existing Admin and SuperAdmin permissions apply to both arrangements. Keep authorization on the server. SuperAdmin remains the configured internal player ID plus the admin role.
 - Members register without selecting times, hours, or number of matches. Registration means availability throughout the tournament.
 - Admin and SuperAdmin can register or withdraw a member using the same simple registration model.
-- The tournament has one play day and three rounds. Each match lasts 25 minutes, with five minutes to change courts before the next round.
-- Confirmed tournament date/window: 2026-12-31, 16:00–17:30 Copenhagen time. Round play is 16:00–16:25, 16:30–16:55, and 17:00–17:25.
+- The tournament has one play day. Admin/SuperAdmin sets round count, uniform match minutes, a common warm-up/changeover duration, and the total start/end window. Defaults remain three 35-minute rounds and five-minute intervals.
+- Confirmed tournament date/window: 2026-12-31, 15:00–17:00 Copenhagen time. Warm-up is 15:00–15:05. Round play is 15:05–15:40, 15:45–16:20, and 16:25–17:00.
 - Members actively opt in. Once registered, they can withdraw until optimizer calculation starts, including after the registration deadline. Planning locks member withdrawal; publication must not reopen it.
 - The system assigns match times. Existing match quality rules, member attributes, forbidden pairs, optimizer factors, and objective priorities are reused, subject to the format adaptations below.
 - The selected arrangement is clearly visible to every role. The member header changes from “Åben Bane Aften” to “Nytårsturnering” when selected.
@@ -30,8 +30,8 @@ In this document, an **arrangement** is the named activity selected in the UI. A
 
 - Try exactly three matches for every registered participant first. Only proven infeasibility permits a second solve requiring exactly two for everyone. If two is also impossible, return an error and retain the previous plan. A timeout does not justify fallback or uneven allocation.
 - Doubles only. Neither arrangement reads the other's match history; tournament history is empty.
-- A participant may play rounds 1 and 3, with 35 minutes of rest between matches.
-- Admin/SuperAdmin may change participants and courts after a completed or failed calculation, including after publication, when no calculation is queued/running. Member withdrawal never reopens. After calculation starts, date, round times and registration dates remain fixed.
+- A participant may skip one round between matches. Maximum rest is match minutes + twice the interval minutes (45 minutes with the defaults).
+- Admin/SuperAdmin may change participants and courts after a completed or failed calculation, including after publication, when no calculation is queued/running. Member withdrawal never reopens. After calculation starts, the play date and registration dates remain fixed; playing times can be corrected between calculations.
 - A published plan that no longer matches participants or courts is hidden from members until corrected/recalculated and published again. No automatic waiting-list selection or uneven allocation is introduced.
 - Courts and registration window still require explicit administrator input before registration opens. No real tournament day is created by migrations.
 
@@ -147,7 +147,7 @@ Gate: all acceptance criteria below pass locally. Deployment, real email, and pr
 - [x] Member, Admin, and SuperAdmin registration/withdrawal paths obey the approved lifecycle and retain correct queue order.
 - [x] Registration, plans, tests, and calendar selection never leak into another arrangement.
 - [x] Shared settings are labeled as shared; per-play-day overrides remain scoped.
-- [x] Tournament scheduling has exactly three available rounds, 25-minute matches, and five-minute changeovers.
+- [x] Tournament scheduling has exactly three available rounds, 35-minute matches, and five-minute changeovers.
 - [x] The approved allocation policy is enforced and its capacity/infeasibility behavior is understandable.
 - [x] History and singles policies are explicit and tested.
 - [x] Locked matches, manual edits, reports, historical plans and exports use the correct format. Tournament requests reject the unsupported weekly import/replacement workflows.
@@ -215,3 +215,43 @@ The local release checks and migration rehearsal are recorded in step 5 below. T
 - Added the coordinated [rollout and recovery procedure](../DEPLOYMENT.md#arrangement-and-new-year-tournament-rollout): drain old jobs, fresh target backup/rehearsal, migration, optimizer Worker/container and website rollout, then verification. Recovery preserves participation and favors schema-compatible fixes; there is no automatic database rollback or one-click tournament maintenance switch.
 
 Next requires separate deployment authorization. The actual release must verify current target credentials/services and rehearse its fresh database backup; local synthetic verification does not establish Production state. After rollout, configure courts and registration opening/deadline in **Nytårsturnering → Admin → Opsætning**, keeping registration closed until ready. The confirmed play window remains 2026-12-31 16:00–17:30 Copenhagen time. No deployment, active database migration or real email was performed during this implementation.
+
+
+### Playing window revision, 2026-12-09
+
+The approved window is now 2026-12-31 15:00–17:00 Copenhagen time: warm-up 15:00–15:05, then rounds 15:05–15:40, 15:45–16:20 and 16:25–17:00. Matches last 35 minutes, with five minutes to change courts. Participants playing rounds 1 and 3 may rest 45 minutes. The all-three/all-two policy, doubles-only rule and history isolation remain unchanged.
+
+TypeScript, C#, round generation, exports, UI and test fixtures use the new duration. Tournament result format protocol is now 2; incompatible old solver responses are rejected. Deploy the app, Worker and solver together using the coordinated rollout procedure, after draining old calculations. No SQL migration or active-database write is part of this revision.
+
+Existing saved configuration is authoritative over form defaults. A short legacy window remains readable for administrative repair, closes new participation, and blocks calculation until corrected. Admin/SuperAdmin can edit playing times and courts whenever no calculation runs, including after publication; changing times hides an incompatible old plan and does not reopen member withdrawal. Set the first round to 15:05 and the end time to 17:00 in Admin, then calculate and publish again. Old plans without the new format marker are hidden from members.
+
+The 2026-12-07 full-release verification record describes the earlier format. Repeat release checks before deploying this revision. User-authored rule-text changes are preserved; changing prose alone does not change withdrawal or replacement behavior.
+
+Local verification of the final 15:05 start: 28 focused format/rule/export/calendar tests and both isolated tournament API/job integrations passed, as did the .NET self-tests, TypeScript, focused lint and synthetic browser checks. The integration covers repair of a legacy short window and rescheduling between calculations without reopening member withdrawal. No full release build or deployment was run for this revision.
+
+### Final deployment verification recovery, 2026-12-09
+
+The operator's deployment reached website publication but failed its final optimizer health probe with HTTP 500. Subsequent authenticated health checks returned 200; the website release ID matched the local release metadata. The existing optimizer then passed synthetic scoring, spouse, authentication and 35-minute tournament/protocol-2 checks. This diagnosis performed no deployment, database changes or real mail, and did not create a success receipt for the interrupted release.
+
+The release script now applies the bounded optimizer verification retry window both before and after website deployment. Persistent failures still stop the release. The optimizer CLI reports handled errors, and its smoke check includes the current tournament protocol. Six focused retry/CLI/release tests and relevant lint passed. See the [deployment failure procedure](../DEPLOYMENT.md#output-and-failures) for verification without repeating migrations or deployment.
+
+
+### Administrator timing controls (2026-12-09)
+
+Admin > Opsætning now controls start (including warm-up), end, round count, uniform match minutes, and uniform warm-up/court-change minutes. The form previews every round and changeover before saving. Bounds are 2–32 rounds, 1–240 match minutes, 0–60 interval minutes, and at most 32 court/round slots. Required window length is roundCount * (matchMinutes + intervalMinutes); spare time at the end is allowed. Round one starts after warm-up; the last match has no trailing changeover.
+
+The confirmed allocation policy remains exactly three matches each if feasible, otherwise exactly two each after proven infeasibility, regardless of available round count. Two available rounds therefore require the two-match fallback. No uneven allocation or fourth match is introduced.
+
+The existing format_config JSON stores configuration without a schema migration. Legacy firstStart-only setup normalizes on read and is canonicalized on save; existing short windows remain repairable. Registration, member/Admin plans, rules, live preview, solver input, manual validation, job results, spreadsheet headers/durations and calendar match times use this configuration. Format protocol 3 and timing metadata prevent old jobs/plans from being saved or published under new timing. Coordinate app and optimizer rollout; do not reinterpret old in-flight snapshots.
+
+Verification: 41 focused Node tests passed, including weekly regression, tournament timing, exports and release retries. Both isolated D1 tournament integrations passed; the job integration also exercised the real solver with four custom rounds, equal allocation, obsolete-job rejection, and stale-duration publication/email guards even when slot starts stayed identical. .NET self-tests, TypeScript, focused lint and the synthetic Edge browser checks passed. Mobile Admin tabs wrap without overlapping the setup form. No full release build, deployment, production database write or real email was performed for this revision.
+
+### Member participant list (2026-12-09)
+
+The tournament registration tab includes the same expandable **Se tilmeldte (count)** list as weekly registration, immediately below the join/withdraw button. Both workspaces share the display component, Danish alphabetical sorting and empty-state text. Authenticated tournament state exposes only IDs and names of active participants in the selected tournament; cancelled and weekly registrations are excluded. Administrative roster data remains restricted to administrators.
+
+### Serial release-test timeout (2026-12-09)
+
+The operator's next release stopped at the aggregate 15-minute Node-test limit, before backup, migrations or deployment. The saved log contained 161 completed tests and no failed assertions; execution had reached the tournament job integration. The serial suite now has a 45-minute total budget and a three-minute default per-test timeout; other release steps retain 15 minutes. No checks are skipped. Interrupted tournament test directories are ignored by Git. See [deployment timeouts](../DEPLOYMENT.md#output-and-failures).
+
+Verification: six release/retry tests passed, including a check that the release child inherits the per-test limit. The remaining six test files from the interrupted run passed serially with the new options (18 tests, about two minutes), using synthetic data and isolated D1. Focused release-script lint passed. The full build/release suite was not repeated, and no deployment or production writes were performed.

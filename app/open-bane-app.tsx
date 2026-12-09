@@ -1,5 +1,6 @@
 "use client";
 import {ArrangementNavigation,TournamentWorkspace} from './tournament-workspace';
+import {RegisteredMembersList} from './registered-members-list';
 import {arrangementHref} from '../lib/arrangements';
 import { FindReplacementButton } from './find-replacement-button';
 import {SpouseSearch} from './spouse-search';
@@ -997,7 +998,6 @@ function SignupPanel({ data, act, busy }: any) {
       setConfirmBusy(false);
     }
   }
-  const registeredMembers: {id:number;name:string}[] = [...(data.registeredMembers ?? [])].sort((a,b) => a.name.localeCompare(b.name,'da'));
   const current = data.signup?.status === "not_registered" ? null : data.signup;
   const [editingWishes, setEditingWishes] = useState(!current || current.status === 'cancelled' || !current.nHours);
   const [selected, setSelected] = useState<string[]>(
@@ -1114,9 +1114,7 @@ function SignupPanel({ data, act, busy }: any) {
   const savedWishes = !!current && current.status !== 'cancelled' && current.nHours > 0 && !editingWishes;
   const ownMatches = (data.matches ?? []).filter((match:any)=>JSON.parse(match.playerIds).includes(data.user?.id));
   const hasPublishedMatch = data.event.status==='published' && (ownMatches.length>0 || (data.importedMatches??[]).some((row:Record<string,unknown>)=>isPlayersImportedMatch(row,data.user?.name??'')));
-  const membersList = <details className="signup-members"><summary><Users aria-hidden="true"/><strong>Se tilmeldte ({registeredMembers.length})</strong><ChevronDown aria-hidden="true"/></summary>
-    {registeredMembers.length ? <ul>{registeredMembers.map(member=><li key={member.id}>{member.name}</li>)}</ul> : <p>Ingen medlemmer er tilmeldt endnu.</p>}
-  </details>;
+  const membersList = <RegisteredMembersList members={data.registeredMembers??[]}/>;
   if(hasPublishedMatch) return <section className="signup-layout"><div className="signup-card signup-published">
     <div className="signup-heading"><span className="signup-heading-icon"><CalendarX2 aria-hidden="true"/></span><h2>AFBUD</h2><SignupInfo title="Afbud efter kampplan"><p>Din plads fjernes ikke automatisk. Aftal en afløser, og brug de eksisterende funktioner under Kampplan.</p></SignupInfo></div>
     <RegistrationStatus data={data}/>

@@ -31,6 +31,7 @@ export async function runOptimizerJob(env, id, step) {
       if (!job || !['queued','running'].includes(job.status)) return null;
       await env.DB.prepare("UPDATE optimizer_jobs SET status='running' WHERE id=? AND status='queued'").bind(id).run();
       const {input} = JSON.parse(job.snapshot);
+      if(input.format==='new_year'&&!input.tournamentTiming)return {failure:'Start en ny beregning efter opdateringen af turneringens tidsopsætning.'};
       const response = await env.OPTIMIZER.getByName('main').fetch(new Request('https://optimizer/solve',{
         method:'POST',headers:{authorization:`Bearer ${env.OPTIMIZER_API_KEY}`,'Content-Type':'application/json'},
         body:JSON.stringify(input),signal:AbortSignal.timeout(1_080_000),
@@ -47,7 +48,7 @@ export async function runOptimizerJob(env, id, step) {
       const solved = await response.json();
       if (input.optimizerPriorities && solved.priorityProtocol !== 1)
         return {failure:'Beregningstjenesten skal opdateres for at bruge den konfigurerede prioritering.'};
-      if(input.format==='new_year'&&solved.formatProtocol!==1)return {failure:'Beregningstjenesten skal opdateres til turneringsformatet.'};
+      if(input.format==='new_year'&&solved.formatProtocol!==3)return {failure:'Beregningstjenesten skal opdateres til turneringsformatet.'};
       return solved;
     });
     if (result?.failure) throw new Error(result.failure);

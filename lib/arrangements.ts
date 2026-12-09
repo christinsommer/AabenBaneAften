@@ -1,3 +1,4 @@
+import {tournamentTiming,type TournamentTiming} from './match-format.ts';
 export const defaultArrangementId = 1;
 export const defaultArrangementSlug = 'aaben-bane-aften';
 
@@ -8,7 +9,7 @@ export class ArrangementContextError extends Error {}
 // Registration format is separate from the solver's equal-allocation policy.
 export const arrangementFormats = {
   weekly: {registrationMode:'preferences', matchMinutes:60, changeoverMinutes:0, rounds:null},
-  new_year: {registrationMode:'simple', matchMinutes:25, changeoverMinutes:5, rounds:3},
+  new_year: {registrationMode:'simple', matchMinutes:35, changeoverMinutes:5, rounds:3},
 } as const;
 
 export function arrangementSelection(query: URLSearchParams): ArrangementSelection {
@@ -29,16 +30,16 @@ export function arrangementHref(slug: string, eventId?: number) {
   return `/?${new URLSearchParams({arrangement:selected.slug, ...(selected.eventId === undefined ? {} : {eventId:String(selected.eventId)})})}`;
 }
 
-export function tournamentRoundTimes(firstStart: string) {
+export function tournamentRoundTimes(firstStart: string,timing?:TournamentTiming) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(firstStart)) throw new Error('Vælg en gyldig starttid.');
   const [hours, minutes] = firstStart.split(':').map(Number);
   const first = hours * 60 + minutes;
-  const format = arrangementFormats.new_year;
-  const end = first + (format.rounds - 1) * (format.matchMinutes + format.changeoverMinutes) + format.matchMinutes;
+  const format = tournamentTiming(timing);
+  const end = first + (format.roundCount - 1) * (format.matchMinutes + format.intervalMinutes) + format.matchMinutes;
   if (end >= 24 * 60) throw new Error('Turneringen skal afsluttes samme dag.');
   const clock = (value: number) => `${String(Math.floor(value / 60)).padStart(2,'0')}:${String(value % 60).padStart(2,'0')}`;
-  return Array.from({length:format.rounds}, (_, index) => {
-    const start = first + index * (format.matchMinutes + format.changeoverMinutes);
+  return Array.from({length:format.roundCount}, (_, index) => {
+    const start = first + index * (format.matchMinutes + format.intervalMinutes);
     return {startTime:clock(start), endTime:clock(start + format.matchMinutes)};
   });
 }

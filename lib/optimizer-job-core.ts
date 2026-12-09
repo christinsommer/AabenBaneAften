@@ -18,6 +18,7 @@ export async function finishOptimizerJob(binding: D1Database, id: string, result
   const [job] = await db.select().from(optimizerJobs).where(eq(optimizerJobs.id,id));
   if (!job || !['queued','running'].includes(job.status)) return;
   const snapshot = JSON.parse(job.snapshot) as OptimizerSnapshot;
+  if(snapshot.input.format==='new_year'&&!snapshot.input.tournamentTiming)throw new Error('Start en ny beregning med turneringens tidsopsætning.');
   assertFormatResult(snapshot.input,result);
   if(snapshot.input.format==='new_year')snapshot.input.equalMatchCount=result.allocatedMatches as 2|3;
   if (!['OPTIMAL','FEASIBLE'].includes(result.status)) throw new Error('Beregningen fandt ingen gyldig løsning.');
@@ -32,9 +33,9 @@ export async function finishOptimizerJob(binding: D1Database, id: string, result
     allocation:snapshot.input.players.map(p=>({id:p.id,name:names.get(p.id),memberNo:p.memberNo,status:p.status,signupOrder:p.signupOrder,
       requested:snapshot.input.format==='new_year'?result.allocatedMatches:p.requestedHours,assigned:plan.filter(m=>[...m.team1,...m.team2].includes(p.id)).length})),
   };
-  const rows = proposalRows(plan,new Map(snapshot.names),snapshot.input.format).map((row,index)=>({...row,_optimizerScore:scores[index],
+  const rows = proposalRows(plan,new Map(snapshot.names),snapshot.input.format,snapshot.input.tournamentTiming).map((row,index)=>({...row,_optimizerScore:scores[index],
     ...(index===0?{_optimizerRevision:id,_optimizerWeights:snapshot.input.weights,_optimizerPriorities:snapshot.input.optimizerPriorities,_optimizerSummary:summary,
-      ...(snapshot.input.format?{_optimizerFormat:snapshot.input.format,_optimizerAllocatedMatches:result.allocatedMatches,_optimizerFallbackFromThreeInfeasible:result.fallbackFromThreeInfeasible,
+      ...(snapshot.input.format?{_optimizerFormat:snapshot.input.format,_optimizerFormatProtocol:3,_optimizerTiming:snapshot.input.tournamentTiming,_optimizerAllocatedMatches:result.allocatedMatches,_optimizerFallbackFromThreeInfeasible:result.fallbackFromThreeInfeasible,
         _optimizerSlots:snapshot.input.slots.map(slot=>`${slot.court}/${slot.startTime}`).sort()}:{}),
     }:{}),
   }));

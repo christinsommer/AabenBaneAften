@@ -24,8 +24,10 @@ export async function POST(request:Request) {
   if(planContext) {
     try {
       const loaded=await loadOptimizerInput(event.id,undefined,true);
+      const metadata=JSON.parse(event.importedKampplan||'[]')[0];
+      if(metadata?._optimizerFormatProtocol!==3||JSON.stringify(metadata?._optimizerTiming)!==JSON.stringify(loaded.input.tournamentTiming))throw new Error('Tidsopsætningen er ændret.');
       validateProposal(loaded.storedPlan,loaded.input,{manualEdit:true});
-    } catch {return Response.json({error:'Kampplanen passer ikke til de aktuelle deltagere og baner. Beregn og offentliggør den igen.'},{status:409});}
+    } catch {return Response.json({error:'Kampplanen passer ikke til de aktuelle deltagere, baner eller spilletider. Beregn og offentliggør den igen.'},{status:409});}
   }
   const stored=await db.select({id:matches.id}).from(matches).where(eq(matches.eventId,event.id)).limit(1);
   if(!stored.length&&(!event.importedKampplan||event.importedKampplan==='[]'))return Response.json({error:'Der er ingen kampplan at sende.'},{status:400});

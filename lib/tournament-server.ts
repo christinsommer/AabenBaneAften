@@ -5,6 +5,7 @@ import {loadOptimizerInput,optimizerRevisionSql} from './optimizer-server';
 import {validateProposal} from './optimizer';
 import {normalizeKampplanRows} from './kampplan-rows';
 import {visiblePlanContact} from './contact-visibility';
+import {tournamentTiming} from './match-format';
 import {initialRegistrationDefaults,parseRegistrationDefaults} from './registration-defaults';
 import {isSuperAdmin} from './superadmin';
 import {canWithdrawSimpleRegistration,simpleRegistrationInput,tournamentRoundTimes} from './arrangements';
@@ -22,12 +23,17 @@ export async function tournamentState(context:Context,user:User|null,profileUser
   const {arrangement,event}=context;
   const db=getDb();
   const catalog=await db.select().from(arrangements).orderBy(asc(arrangements.id));
-  const config=event?.formatConfig ? tournamentConfig(JSON.parse(event.formatConfig)) : null;
+  // Keep the setup form usable when an older playing window is too short.
+  const config=event?.formatConfig ? tournamentConfig(JSON.parse(event.formatConfig),{allowShortWindow:true}) : null;
+  const scheduleNeedsUpdate=!!config&&config.endTime<tournamentRoundTimes(config.firstStart,config).at(-1)!.endTime;
   const base={arrangement,arrangements:catalog,event:event?{...event,importedKampplan:''}:null,
-    tournamentConfig:config,rounds:config?tournamentRoundTimes(config.firstStart):[],
-    isOpen:!!event && !!config && event.status==='draft' && registrationIsOpen(event),
+    tournamentConfig:config,rounds:config?tournamentRoundTimes(config.firstStart,config):[],
+    scheduleNeedsUpdate,isOpen:!!event && !!config && !scheduleNeedsUpdate && event.status==='draft' && registrationIsOpen(event),
     authenticated:!!user,user:profileUser};
   if(!user)return base;
+  const registeredMembers=event?await db.select({id:players.id,name:players.name}).from(signups)
+    .innerJoin(players,eq(players.id,signups.playerId))
+    .where(and(eq(signups.eventId,event.id),eq(signups.status,'active'))).orderBy(asc(players.name)):[];
   const activeJob=event?await db.get(sql`SELECT id FROM optimizer_jobs WHERE event_id=${event.id} AND status IN ('queued','running') LIMIT 1`):undefined;
   const [signup]=event?await db.select().from(signups).where(and(eq(signups.eventId,event.id),eq(signups.playerId,user.id))).limit(1):[];
   // Only the member sees their own participation; the administrator sees the roster.
@@ -44,8 +50,8 @@ export async function tournamentState(context:Context,user:User|null,profileUser
   const native=showPlan?await db.select().from(matches).where(eq(matches.eventId,event!.id)):[];
   const activeIds=showPlan?await db.select({id:signups.playerId}).from(signups).where(and(eq(signups.eventId,event!.id),eq(signups.status,'active'))):[];
   const plannedIds=[...new Set(native.flatMap(match=>JSON.parse(match.playerIds) as number[]))].sort((a,b)=>a-b);
-  const currentSlots=config?tournamentRoundTimes(config.firstStart).flatMap(round=>config.courts.map(court=>`${court}/${round.startTime}`)).sort():[];
-  const planOutdated=!!rows.length&&(JSON.stringify(plannedIds)!==JSON.stringify(activeIds.map(row=>row.id).sort((a,b)=>a-b))||
+  const currentSlots=config?tournamentRoundTimes(config.firstStart,config).flatMap(round=>config.courts.map(court=>`${court}/${round.startTime}`)).sort():[];
+  const planOutdated=!!rows.length&&(scheduleNeedsUpdate||raw[0]?._optimizerFormatProtocol!==3||JSON.stringify(raw[0]?._optimizerTiming)!==JSON.stringify(config?tournamentTiming(config):null)||JSON.stringify(plannedIds)!==JSON.stringify(activeIds.map(row=>row.id).sort((a,b)=>a-b))||
     JSON.stringify(raw[0]?._optimizerSlots)!==JSON.stringify(currentSlots));
   const exposePlan=user.role==='admin'||!planOutdated;
   const ownKeys=new Set(native.filter(match=>(JSON.parse(match.playerIds) as number[]).includes(user.id)).map(match=>`${match.court}/${match.startTime}`));
@@ -59,7 +65,7 @@ export async function tournamentState(context:Context,user:User|null,profileUser
   });
   const superAdmin=isSuperAdmin(user);
   const [registrationSettings]=user.role==='admin'?await db.select().from(registrationDefaults).where(eq(registrationDefaults.id,1)).limit(1):[];
-  return {...base,signup:signup?{id:signup.id,status:signup.status,signupOrder:signup.signupOrder}:null,
+  return {...base,registeredMembers,signup:signup?{id:signup.id,status:signup.status,signupOrder:signup.signupOrder}:null,
     importedMatches:exposePlan?rows:[],ownMatches:exposePlan?rows.filter(row=>ownKeys.has(`${row.C}/${row.A}`)):[],planContacts:exposePlan?planContacts:[],planOutdated,optimizerRunning:!!activeJob,
     planRevision:showPlan?raw[0]?._optimizerRevision??null:null,
     allocatedMatches:showPlan?raw[0]?._optimizerAllocatedMatches??null:null,
@@ -90,7 +96,7 @@ export async function tournamentAction(context:Context,user:User,body:Record<str
     if(!validDate(body.date))
       return failure('Vælg en gyldig dato.');
     const schedule=registrationSchedule(body);
-    if(schedule.registrationClosesAt>=firstMatchInstant(body.date,[config.firstStart]))return failure('Tilmeldingen skal lukke før første kamp.');
+    if(schedule.registrationClosesAt>=firstMatchInstant(body.date,[config.startTime]))return failure('Tilmeldingen skal lukke før opvarmningen starter.');
     const values={date:body.date,...schedule,formatConfig:JSON.stringify(config),registrationScheduleCustom:true};
     if(!event) {
       // The migration's single-day trigger serializes concurrent creation.
@@ -98,9 +104,8 @@ export async function tournamentAction(context:Context,user:User,body:Record<str
     } else {
       if(event.status==='cancelled')return failure('Turneringen er aflyst.',409);
       if(event.planningInProgress||event.status==='published') {
-        const oldConfig=tournamentConfig(JSON.parse(event.formatConfig));
-        if(body.date!==event.date||config.firstStart!==oldConfig.firstStart||config.endTime!==oldConfig.endTime||schedule.registrationOpensAt!==event.registrationOpensAt||schedule.registrationClosesAt!==event.registrationClosesAt)
-          return failure('Efter beregningsstart kan kun banerne ændres.',409);
+        if(body.date!==event.date||schedule.registrationOpensAt!==event.registrationOpensAt||schedule.registrationClosesAt!==event.registrationClosesAt)
+          return failure('Efter beregningsstart kan kun spilletider og baner ændres.',409);
       }
       const expected=body.expectedSetup as Record<string,unknown>|null|undefined;
       if(!expected||expected.date!==event.date||expected.formatConfig!==event.formatConfig||
@@ -117,6 +122,8 @@ export async function tournamentAction(context:Context,user:User,body:Record<str
     const metadata=event.importedKampplan?JSON.parse(event.importedKampplan)[0]:null;
     if(!metadata||body.planRevision!==metadata._optimizerRevision)return failure('Kampplanen er ændret. Genindlæs siden.',409);
     const loaded=await loadOptimizerInput(event.id,metadata._optimizerWeights,true,false,true);
+    if(metadata._optimizerFormatProtocol!==3||JSON.stringify(metadata._optimizerTiming)!==JSON.stringify(loaded.input.tournamentTiming))
+      return failure('Tidsopsætningen er ændret. Beregn en ny kampplan før offentliggørelse.',409);
     const target=metadata._optimizerAllocatedMatches;
     if(target!==2&&target!==3)return failure('Kampfordelingen mangler.',409);
     validateProposal(loaded.storedPlan,{...loaded.input,equalMatchCount:target},{manualEdit:true});
@@ -131,6 +138,7 @@ export async function tournamentAction(context:Context,user:User,body:Record<str
     if(!admin)return failure('Kun administratorer kan ændre tilmeldingsstatus.',403);
     if(!['auto','open','closed'].includes(String(body.mode)))return failure('Vælg en gyldig tilmeldingsstatus.');
     if(!event.formatConfig)return failure('Opsæt tider og baner først.',409);
+    if(body.mode!=='closed')tournamentConfig(JSON.parse(event.formatConfig));
     const changed=await db.update(events).set({registrationOverride:body.mode as 'auto'|'open'|'closed'}).where(and(eq(events.id,event.id),eq(events.status,'draft'),eq(events.planningInProgress,false))).returning({id:events.id});
     if(!changed.length)return failure(planningMessage,409);
     return null;
@@ -148,6 +156,7 @@ export async function tournamentAction(context:Context,user:User,body:Record<str
   const [previous]=await db.select().from(signups).where(and(eq(signups.eventId,event.id),eq(signups.playerId,playerId))).limit(1);
   if(event.status==='cancelled'||!administrative&&(event.status!=='draft'||event.planningInProgress))return failure(planningMessage,409);
   if(!event.formatConfig)return failure('Turneringens opsætning mangler.',409);
+  if(participating)tournamentConfig(JSON.parse(event.formatConfig));
   if(!administrative) {
     if(participating&&!registrationIsOpen(event))return failure('Tilmeldingen er lukket.');
     if(!participating&&!canWithdrawSimpleRegistration(event,previous??null))return failure('Din tilmelding kan ikke afmeldes.',409);

@@ -52,10 +52,10 @@ export async function POST(request: Request) {
       const plan = validateProposal(body.action === 'save_edit' ? withoutEmptyMatches(body.matches) : body.matches, input, {manualEdit: body.action === 'save_edit'});
       const exceptions = body.action === 'save_edit' ? reviewPlan(plan, input).exceptions : [];
       if (!plan.length) return Response.json({error: 'Et tomt forslag kan ikke gemmes.'}, {status: 400});
-      const rows = proposalRows(plan, names,input.format).map((row, index) => ({...row, _optimizerScore: scoreMatch(plan[index], input, plan).score,
+      const rows = proposalRows(plan, names,input.format,input.tournamentTiming).map((row, index) => ({...row, _optimizerScore: scoreMatch(plan[index], input, plan).score,
         _manualDistanceNames: exceptions.filter(issue => issue.matchIndex === index).flatMap(issue => issue.playerIds.map(id => names.get(id))),
         ...(index === 0 ? {_optimizerRevision: crypto.randomUUID(), _optimizerWeights: input.weights,
-          ...(input.format?{_optimizerFormat:input.format,_optimizerAllocatedMatches:input.equalMatchCount,_optimizerSlots:input.slots.map(slot=>`${slot.court}/${slot.startTime}`).sort()}:{}),
+          ...(input.format?{_optimizerFormat:input.format,_optimizerFormatProtocol:3,_optimizerTiming:input.tournamentTiming,_optimizerAllocatedMatches:input.equalMatchCount,_optimizerSlots:input.slots.map(slot=>`${slot.court}/${slot.startTime}`).sort()}:{}),
         } : {}),
       }));
       const serialized = JSON.stringify(rows);
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     if (result.score !== score) throw new Error('Kontrol af kampscore fejlede. Forslaget blev afvist.');
     const reloaded = await loadOptimizerInput(body.eventId, input.weights);
     if (reloaded.fingerprint !== loaded.fingerprint) return Response.json({error: 'Data blev ændret under beregningen. Lav et nyt forslag.'}, {status: 409});
-    return Response.json({matches: plan, rows: proposalRows(plan, names,input.format), scores, score, status: result.status,
+    return Response.json({matches: plan, rows: proposalRows(plan, names,input.format,input.tournamentTiming), scores, score, status: result.status,
       stages: isSuperAdmin(user)?result.stages:undefined, fingerprint: loaded.fingerprint, weights: isSuperAdmin(user)?input.weights:undefined, historyDates: input.history.map(r => r.date),
       allocation: input.players.map(p => ({id: p.id, name: names.get(p.id), memberNo: p.memberNo, status: p.status, signupOrder: p.signupOrder,
         requested: p.requestedHours, assigned: plan.filter(m => [...m.team1, ...m.team2].includes(p.id)).length})),

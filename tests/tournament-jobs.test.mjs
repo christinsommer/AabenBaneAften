@@ -28,7 +28,7 @@ test('real tournament solver, durable jobs, publication and administrator correc
       await db.batch(migrationStatements(readFileSync(join('drizzle',file),'utf8')).map(statement=>db.prepare(statement)));
     await db.prepare('DELETE FROM events').run();
     await db.prepare(`INSERT INTO events(id,arrangement_id,date,registration_opens_at,registration_closes_at,registration_override,format_config)
-      VALUES(100,2,'2030-12-31','2030-12-01T11:00:00.000Z','2030-12-30T11:00:00.000Z','closed',?)`).bind(JSON.stringify({firstStart:'16:00',endTime:'17:30',courts:[1]})).run();
+      VALUES(100,2,'2030-12-31','2030-12-01T11:00:00.000Z','2030-12-30T11:00:00.000Z','closed',?)`).bind(JSON.stringify({firstStart:'15:05',endTime:'17:00',courts:[1]})).run();
     for(let id=1;id<=6;id++) {
       await db.prepare("INSERT INTO players(id,member_no,name,gender,self_level,pin_hash,christin_ranking,birth_year) VALUES(?,?,?,'M','B','synthetic',5,1980)").bind(id,`S${id}`,`Synthetic ${id}`).run();
       if(id<=4)await db.prepare("INSERT INTO signups(event_id,player_id,requested_hours,availability) VALUES(100,?,NULL,'[]')").bind(id).run();
@@ -81,7 +81,7 @@ test('real tournament solver, durable jobs, publication and administrator correc
     await run(first);assert.equal((await jobState(first)).status,'completed');
     let view=await state();
     assert.equal(view.allocatedMatches,3);assert.equal(view.planOutdated,false);assert.equal(view.optimizerRunning,false);
-    assert.deepEqual(view.importedMatches.map(row=>row.B),['16:25','16:55','17:25']);
+    assert.deepEqual(view.importedMatches.map(row=>row.B),['15:40','16:20','17:00']);
     assert.ok(view.roster.every(row=>row.assigned===3));
     const edit=await routes.editor(request('optimizer',{action:'edit_context',eventId:100}));
     assert.equal(edit.status,200);const context=await edit.json();assert.equal(context.players.length,4,'no unregistered manual candidates');
@@ -110,13 +110,21 @@ test('real tournament solver, durable jobs, publication and administrator correc
     assert.equal((await enroll(6)).status,200,'admin may fix a failed calculation');
     const fourth=await begin();responseTransform=result=>({...result,formatProtocol:undefined});await run(fourth);
     assert.equal((await jobState(fourth)).status,'failed');assert.match((await jobState(fourth)).error,/opdateres/);
+    const legacyJob=await begin();
+    const legacySnapshot=JSON.parse((await jobState(legacyJob)).snapshot);delete legacySnapshot.input.tournamentTiming;
+    await db.prepare('UPDATE optimizer_jobs SET snapshot=? WHERE id=?').bind(JSON.stringify(legacySnapshot),legacyJob.id).run();
+    await run(legacyJob);assert.equal((await jobState(legacyJob)).status,'failed');
+    assert.match((await jobState(legacyJob)).error,/tidsopsætning/,'old in-flight tournament jobs are rejected rather than reinterpreted');
     view=await state();
     const setup={action:'configure_tournament',date:view.event.date,config:{...view.tournamentConfig,courts:[1,2]},opensDate:'2030-12-01',opensTime:'12:00',closesDate:'2030-12-30',closesTime:'12:00',expectedSetup:{date:view.event.date,formatConfig:view.event.formatConfig,registrationOpensAt:view.event.registrationOpensAt,registrationClosesAt:view.event.registrationClosesAt}};
-    assert.equal((await app({...setup,config:{...setup.config,firstStart:'15:30'}})).status,409,'round times remain fixed after calculation starts');
+    assert.equal((await app({...setup,date:'2031-01-01'})).status,409,'play date remains fixed after calculation starts');
     const fifth=await begin();
     assert.equal((await app(setup)).status,409,'court edits blocked while queued');
     await run(fifth);
     assert.equal((await app(setup)).status,200,'court corrections allowed after failed calculation');
+    view=await state();
+    const rescheduled=await app({...setup,config:{...setup.config,startTime:'13:55',endTime:'16:00'},expectedSetup:{...setup.expectedSetup,formatConfig:view.event.formatConfig}});
+    assert.equal(rescheduled.status,200,'administrators may correct the playing window between calculations');
     member();assert.equal((await state()).canWithdraw,false);assert.equal((await state()).importedMatches.length,0);
     admin();
     await db.prepare("UPDATE events SET date='2026-09-25' WHERE id=100").run();
@@ -126,10 +134,35 @@ test('real tournament solver, durable jobs, publication and administrator correc
     assert.deepEqual(weekly.input.history.map(round=>round.date),['2026-09-18'],'weekly optimization excludes published tournament history');
     const historical=()=>routes.pastPlan(new Request('https://app.test/api/past-plan?eventId=100'));
     const importedHistory=await historical();assert.equal(importedHistory.status,200);
-    assert.deepEqual((await importedHistory.json()).rows.map(row=>row.B),['16:25','16:55','17:25']);
+    assert.deepEqual((await importedHistory.json()).rows.map(row=>row.B),['15:40','16:20','17:00']);
     await db.prepare("UPDATE events SET imported_kampplan='' WHERE id=100").run();
     const nativeHistory=await historical();assert.equal(nativeHistory.status,200);
-    assert.deepEqual((await nativeHistory.json()).rows.map(row=>row.B),['16:25','16:55','17:25'],'historical native fallback uses tournament duration');
+    assert.deepEqual((await nativeHistory.json()).rows.map(row=>row.B),['15:40','16:20','17:00'],'historical native fallback uses tournament duration');
+    // Same slots, different durations: stale publication must still be rejected.
+    await db.prepare("UPDATE events SET date='2030-12-31',status='draft',imported_kampplan=? WHERE id=100").bind(before.imported_kampplan).run();
+    view=await state();
+    const change=async config=>{
+      const current=await state();
+      return app({...setup,config,expectedSetup:{date:current.event.date,formatConfig:current.event.formatConfig,registrationOpensAt:current.event.registrationOpensAt,registrationClosesAt:current.event.registrationClosesAt}});
+    };
+    assert.equal((await change({startTime:'14:50',endTime:'17:00',roundCount:3,matchMinutes:25,intervalMinutes:15,courts:[1]})).status,200);
+    view=await state();assert.equal(view.planOutdated,true);
+    assert.equal((await app({action:'publish_tournament',planRevision:view.planRevision})).status,409,'duration changes invalidate a plan even when all slot starts are unchanged');
+    await db.prepare("UPDATE events SET status='published' WHERE id=100").run();
+    assert.equal((await mail()).status,409,'stale duration metadata blocks email as well as publication');
+    await db.prepare("UPDATE events SET status='draft' WHERE id=100").run();
+    assert.equal((await enroll(5,false)).status,200);assert.equal((await enroll(6,false)).status,200);
+    assert.equal((await change({startTime:'15:00',endTime:'17:00',roundCount:4,matchMinutes:20,intervalMinutes:10,courts:[1]})).status,200);
+    responseTransform=result=>result;
+    const dynamic=await begin();await run(dynamic);assert.equal((await jobState(dynamic)).status,'completed');
+    view=await state();assert.equal(view.planOutdated,false);assert.equal(view.allocatedMatches,3);
+    assert.ok(view.roster.filter(row=>row.status==='active').every(row=>row.assigned===3));
+    assert.ok(view.importedMatches.every(row=>{
+      const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));return minutes(row.B)-minutes(row.A)===20;
+    }));
+    assert.equal((await app({action:'publish_tournament',planRevision:view.planRevision})).status,200);
+    await db.prepare('UPDATE events SET format_config=? WHERE id=100').bind(JSON.stringify({firstStart:'16:00',endTime:'17:30',courts:[1]})).run();
+    view=await state();assert.equal(view.scheduleNeedsUpdate,true);assert.equal(view.isOpen,false,'legacy short window remains readable but cannot open registration');
 
 
   } finally {

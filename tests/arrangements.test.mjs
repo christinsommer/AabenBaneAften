@@ -18,11 +18,11 @@ test('arrangement selection preserves explicit context and rejects ambiguous pla
   assert.equal(first.searchParams.get('eventId'),'42','another tab does not mutate prior context');
 });
 
-test('three tournament rounds fit the confirmed 16:00–17:30 window without a trailing playing interval',()=>{
-  assert.deepEqual(tournamentRoundTimes('16:00'),[
-    {startTime:'16:00',endTime:'16:25'},
-    {startTime:'16:30',endTime:'16:55'},
-    {startTime:'17:00',endTime:'17:25'},
+test('three tournament rounds fit the confirmed 15:05–17:00 window without a trailing playing interval',()=>{
+  assert.deepEqual(tournamentRoundTimes('15:05'),[
+    {startTime:'15:05',endTime:'15:40'},
+    {startTime:'15:45',endTime:'16:20'},
+    {startTime:'16:25',endTime:'17:00'},
   ]);
   for(const time of ['16.00','24:00','9:00','16:60','23:00'])assert.throws(()=>tournamentRoundTimes(time));
 });

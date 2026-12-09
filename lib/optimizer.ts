@@ -1,6 +1,6 @@
 import {parseForbiddenPairs} from './forbidden-pairs.ts';
 import {parseOptimizerPriorities,type OptimizerPriority} from './optimizer-priorities.ts';
-import {matchFormat,type OptimizerFormat} from './match-format.ts';
+import {matchFormat,tournamentTiming,type TournamentTiming,type OptimizerFormat} from './match-format.ts';
 
 export const algorithmWeightDefaults = {
   FactorMatchDifference: 40, FactorSameTeamDifference: 15, FactorDistanceSameTeamA: 2, FactorSameTeamLastWeek: 20, FactorSameTeam3Weeks: 10,
@@ -18,6 +18,7 @@ export type HistoryRound = { date: string; matches: { team1: number[]; team2: nu
 export type OptimizerInput = {
   format?: OptimizerFormat;
   equalMatchCount?: 2 | 3;
+  tournamentTiming?:TournamentTiming;
   optimizerPriorities?: OptimizerPriority[];
   forbiddenMemberPairs?: [string, string][];
   optimizerResources?: {cpu:number;seconds:number};
@@ -113,16 +114,17 @@ export function scoreMatch(match: ProposedMatch, input: OptimizerInput, plan: re
 }
 
 export function validateOptimizerInput(input: OptimizerInput) {
-  matchFormat(input.format);
+  matchFormat(input.format,input.tournamentTiming);
   if(input.equalMatchCount!==undefined&&(input.format!=='new_year'||![2,3].includes(input.equalMatchCount)))throw new Error('Ugyldig kampfordeling.');
   if(input.optimizerPriorities!==undefined)parseOptimizerPriorities(input.optimizerPriorities);
   parseForbiddenPairs(input.forbiddenMemberPairs ?? []);
   parseAlgorithmWeights(input.weights);
   if (input.players.length > 200) throw new Error('Der kan højst beregnes for 200 spillere ad gangen.');
   if(input.format==='new_year') {
+    const timing=tournamentTiming(input.tournamentTiming);
     const starts=[...new Set(input.slots.map(slot=>minutes(slot.startTime)))].sort((a,b)=>a-b);
-    if(starts.length!==3||starts[1]-starts[0]!==30||starts[2]-starts[1]!==30||starts[2]+25>=1440||input.history.length)
-      throw new Error('Turneringen kræver tre runder med 30 minutters mellemrum og ingen fælles historik.');
+    if(starts.length!==timing.roundCount||starts.some((time,index)=>index>0&&time-starts[index-1]!==timing.matchMinutes+timing.intervalMinutes)||starts.at(-1)!+timing.matchMinutes>=1440||input.history.length)
+      throw new Error('Turneringens runder skal følge de angivne spilletider uden fælles historik.');
   }
   const ids = new Set<number>(), members = new Set<string>();
   for (const p of input.players) {
@@ -134,7 +136,7 @@ export function validateOptimizerInput(input: OptimizerInput) {
     if (!Number.isInteger(p.cr) || p.cr < 1 || p.cr > 9) throw new Error(`Medlem ${p.memberNo} mangler en gyldig CR (1–9).`);
     if (!['M', 'K'].includes(p.gender)) throw new Error(`Medlem ${p.memberNo} mangler køn.`);
     if (!Number.isInteger(p.requestedHours) || p.requestedHours < 1 || p.requestedHours > 3) throw new Error('Ugyldigt timeønske.');
-    if(input.format==='new_year'&&(p.requestedHours!==3||new Set(p.availability).size!==3))throw new Error('En turneringsdeltager skal være til rådighed i alle tre runder.');
+    if(input.format==='new_year'&&(p.requestedHours!==Math.min(3,tournamentTiming(input.tournamentTiming).roundCount)||new Set(p.availability).size!==tournamentTiming(input.tournamentTiming).roundCount))throw new Error('En turneringsdeltager skal være til rådighed i alle runder.');
     if (!Number.isSafeInteger(p.signupOrder) || p.signupOrder < 1 || !['active', 'waitlist'].includes(p.status)) throw new Error('Ugyldig tilmeldingsrækkefølge eller status.');
     if (!Array.isArray(p.availability) || p.availability.some(t => !input.slots.some(s => s.startTime === t))) throw new Error(`Medlem ${p.memberNo} har spilleønsker uden for de aktuelle spilletider. Opdatér tilmeldingen.`);
     if (p.age != null && (!Number.isInteger(p.age) || p.age < 0 || p.age > 120))
@@ -147,7 +149,7 @@ export function validateOptimizerInput(input: OptimizerInput) {
 export function validateProposal(raw: unknown, input: OptimizerInput, options: {manualEdit?: boolean; partial?: boolean} = {}): ProposedMatch[] {
   if (options.manualEdit) input = manualPlanInput(raw, input);
   validateOptimizerInput(input);
-  const format=matchFormat(input.format);
+  const format=matchFormat(input.format,input.tournamentTiming);
   const occupiedMinutes=format.matchMinutes+format.changeoverMinutes;
   if (!Array.isArray(raw) || raw.length > input.slots.length) throw new Error('Ugyldigt antal kampe.');
   const people = new Map(input.players.map(p => [p.id, p]));
@@ -227,9 +229,9 @@ export function withoutEmptyMatches(raw: unknown): unknown {
   return Array.isArray(raw) ? raw.filter(m => !(m && Array.isArray(m.team1) && Array.isArray(m.team2) && m.team1.length === 0 && m.team2.length === 0)) : raw;
 }
 
-export function proposalRows(matches: ProposedMatch[], names: Map<number, string>, format?:OptimizerFormat) {
+export function proposalRows(matches: ProposedMatch[], names: Map<number, string>, format?:OptimizerFormat,timing?:TournamentTiming) {
   return matches.map(m => {
-    const end = minutes(m.startTime) + matchFormat(format).matchMinutes;
+    const end = minutes(m.startTime) + matchFormat(format,timing).matchMinutes;
     return { A: m.startTime, B: `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`, C: String(m.court),
       D: names.get(m.team1[0])!, E: m.team1.length === 2 ? names.get(m.team1[1])! : '',
       F: names.get(m.team2[0])!, G: m.team2.length === 2 ? names.get(m.team2[1])! : '' };

@@ -3,14 +3,15 @@
 import {useEffect, useRef, useState} from 'react';
 import {Sparkles} from 'lucide-react';
 import {Button} from '../components/ui/button';
+import type {TournamentConfig} from '../lib/tournament-format';
 import type {UnfulfilledWish} from '../lib/unfulfilled-wishes';
 
 type Job = {id:string;status:string;warning:string;error:string;summary?:{
   status:string;score:number;historyDates:string[];
   allocation:{id:number;name:string;memberNo:string;status:string;signupOrder:number;requested:number;assigned:number}[];
 }|null};
-export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh,format,arrangementName,allocation=[]}: {
-  format?:'new_year';arrangementName?:string;allocation?:{name:string;assigned:number}[];
+export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh,format,arrangementName,allocation=[],tournamentConfig,exportDisabled=false}: {
+  tournamentConfig?:TournamentConfig;exportDisabled?:boolean;format?:'new_year';arrangementName?:string;allocation?:{name:string;assigned:number}[];
   wishes: UnfulfilledWish[];
   event: {id:number;status:string;date:string}; rows:Record<string,unknown>[];
   isOpen:boolean; busy:boolean; refresh:()=>unknown;
@@ -64,7 +65,7 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh,forma
     setExporting(true);setError('');
     try {
       const {downloadKampplan,downloadTournamentPlan}=await import('../lib/kampplan-export');
-      if(format==='new_year')downloadTournamentPlan(rows,event.date,arrangementName??'Nytårsturnering',allocation);
+      if(format==='new_year')downloadTournamentPlan(rows,event.date,arrangementName??'Nytårsturnering',allocation,tournamentConfig);
       else downloadKampplan(rows,event.date,wishes);
     } catch(e) {setError(e instanceof Error?e.message:'Kampplanen kunne ikke eksporteres.');}
     finally {setExporting(false);}
@@ -75,7 +76,7 @@ export function OptimizerPanel({event, rows, wishes, isOpen, busy, refresh,forma
       <Button type="button" disabled={busy||starting||checking||running||exporting||isOpen} onClick={()=>void start()} className="bg-[#13375e]">
         <Sparkles className="mr-2 h-4 w-4"/>{starting?'Starter…':running?'Beregner kampforslag…':'Algoritme foreslå kampe'}
       </Button>
-      <Button type="button" variant="outline" disabled={busy||exporting||!rows.length} onClick={()=>void exportPlan()}>{exporting?'Eksporterer…':'Eksporter kampplan'}</Button>
+      <Button type="button" variant="outline" disabled={busy||exporting||exportDisabled||!rows.length} onClick={()=>void exportPlan()}>{exporting?'Eksporterer…':'Eksporter kampplan'}</Button>
     </div>
     <p className="text-sm text-slate-600">{format==='new_year'?'Kun double. Først forsøges tre kampe til alle; hvis det er umuligt, forsøges præcis to til alle. Kan heller ikke to opfyldes, gemmes intet nyt forslag. Ingen fælles kamphistorik bruges.':'Første spilletime prioriteres før anden og tredje time for tilmeldte spillere. Derefter prioriteres flere kampe, kampscore og til sidst tidlige tider. Single er tilladt fra kl. 20:30, også på tværs af køn.'}</p>
     {isOpen&&<p className="text-sm text-slate-600">Luk tilmeldingen, før du laver et kampforslag.</p>}

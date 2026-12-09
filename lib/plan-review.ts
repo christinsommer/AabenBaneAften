@@ -5,7 +5,7 @@ export type PlanIssue = {matchIndex: number; playerIds: number[]; message: strin
 export function reviewPlan(plan: ProposedMatch[], input: OptimizerInput) {
   input = manualPlanInput(plan, input);
   validateOptimizerInput(input);
-  const format=matchFormat(input.format),occupiedMinutes=format.matchMinutes+format.changeoverMinutes;
+  const format=matchFormat(input.format,input.tournamentTiming),occupiedMinutes=format.matchMinutes+format.changeoverMinutes;
   if (!Array.isArray(plan) || !plan.length || plan.length > input.slots.length || plan.some(m =>
     !m || !Array.isArray(m.team1) || !Array.isArray(m.team2) || m.team1.length > 2 || m.team2.length > 2 ||
     [...m.team1, ...m.team2].some(id => !Number.isSafeInteger(id)))) throw new Error('Ugyldig kampplan.');

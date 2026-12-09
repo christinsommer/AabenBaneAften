@@ -35,7 +35,7 @@ export async function loadOptimizerInput(eventId: number, weights: unknown, forS
   const revisionRows = await db.all<{revision: string}>(sql`SELECT ${optimizerRevisionSql(eventId)} AS revision`);
   const revision = revisionRows[0].revision;
   const config=tournament?tournamentConfig(JSON.parse(event!.formatConfig||'null')):null;
-  const schedule=config?{courtOrder:{whole:config.courts,half:config.courts},slots:tournamentRoundTimes(config.firstStart).flatMap(round=>config.courts.map(court=>({court,startTime:round.startTime})))}:await loadPlaySchedule();
+  const schedule=config?{courtOrder:{whole:config.courts,half:config.courts},slots:tournamentRoundTimes(config.firstStart,config).flatMap(round=>config.courts.map(court=>({court,startTime:round.startTime})))}:await loadPlaySchedule();
   const {courtOrder,slots}=schedule;
   if (!event || event.id !== eventId) throw new Error('Spillerunden er ændret. Genindlæs siden.');
   if(event.archived||event.status==='cancelled')throw new Error('Spilledagen er ikke aktiv.');
@@ -76,14 +76,14 @@ export async function loadOptimizerInput(eventId: number, weights: unknown, forS
     if (history.length === 3) break;
   }
   const input: OptimizerInput = {
-    ...(tournament?{format:'new_year' as const}:{}),
+    ...(tournament?{format:'new_year' as const,tournamentTiming:{roundCount:config!.roundCount,matchMinutes:config!.matchMinutes,intervalMinutes:config!.intervalMinutes}}:{}),
     optimizerPriorities: await loadOptimizerPriorities(),
     forbiddenMemberPairs: await loadForbiddenPairs(),
     optimizerResources: await loadOptimizerResources(),
     players: registrations.filter(s => (tournament?s.status==='active':(s.requestedHours ?? 0) > 0) && !closed.has(s.playerId) && people.get(s.playerId)?.suspendedEventId !== event.id).map(s => {
       const p = people.get(s.playerId);
       if (!p) throw new Error('En tilmeldt spiller findes ikke længere.');
-      return {id: p.id, memberNo: p.memberNo, spouseNo: p.spouseNo, spouseMode: p.spouseMode, cr: p.cr!, age: ageFromBirthYear(p.birthYear, now), gender: p.gender, availability: tournament?tournamentRoundTimes(config!.firstStart).map(r=>r.startTime):JSON.parse(s.availability), requestedHours: tournament?3:s.requestedHours!, signupOrder: s.signupOrder!, status: s.status as 'active' | 'waitlist'};
+      return {id: p.id, memberNo: p.memberNo, spouseNo: p.spouseNo, spouseMode: p.spouseMode, cr: p.cr!, age: ageFromBirthYear(p.birthYear, now), gender: p.gender, availability: tournament?tournamentRoundTimes(config!.firstStart,config!).map(r=>r.startTime):JSON.parse(s.availability), requestedHours: tournament?Math.min(3,config!.roundCount):s.requestedHours!, signupOrder: s.signupOrder!, status: s.status as 'active' | 'waitlist'};
     }),
     slots,
     locked: existing.filter(m => m.locked).map(nativeMatch), history, weights: parseAlgorithmWeights({...await loadOptimizerDefaults(), ...(weights as Record<string, unknown> ?? {})}),

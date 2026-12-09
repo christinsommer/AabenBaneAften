@@ -2,6 +2,7 @@ import {asc,eq} from 'drizzle-orm';
 import {currentPlayer} from '../../../lib/auth';
 import {getDb} from '../../../db';
 import {arrangements,events,matches,players} from '../../../db/schema';
+import {tournamentConfig} from '../../../lib/tournament-format';
 import {matchFormat} from '../../../lib/match-format';
 import {copenhagenDate} from '../../../lib/calendar';
 import {normalizeKampplanRows} from '../../../lib/kampplan-rows';
@@ -20,7 +21,7 @@ export async function GET(request: Request) {
   try { rows=normalizeKampplanRows(JSON.parse(event.importedKampplan||'[]')); } catch { /* Fall back to stored matches. */ }
   if (!rows.length) {
     const [arrangement]=await db.select().from(arrangements).where(eq(arrangements.id,event.arrangementId)).limit(1);
-    const duration=matchFormat(arrangement?.format).matchMinutes;
+    const duration=matchFormat(arrangement?.format,arrangement?.format==='new_year'?tournamentConfig(JSON.parse(event.formatConfig)):undefined).matchMinutes;
     const stored=await db.select().from(matches).where(eq(matches.eventId,id)).orderBy(asc(matches.startTime),asc(matches.court));
     const members=await db.select({id:players.id,name:players.name}).from(players);
     const names=new Map(members.map(p=>[p.id,p.name]));

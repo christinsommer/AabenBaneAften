@@ -58,6 +58,8 @@ restart-dev.*.log
 *.db-*
 *.eml
 /.privacy-test-*/
+/.tournament-api-test-*/
+/.tournament-jobs-test-*/
 
 # Separate local worktrees
 /.worktrees/

@@ -22,17 +22,17 @@ const user={id:1,name:'Synthetic Member',firstName:'Synthetic',lastName:'Member'
 const arrangements=[{id:1,slug:'aaben-bane-aften',name:'Åben Bane Aften',format:'weekly'},{id:2,slug:'nytaarsturnering',name:'Nytårsturnering',format:'new_year'}];
 const event={id:100,date:'2026-12-31',registrationOpensAt:'2026-12-01T11:00:00Z',registrationClosesAt:'2026-12-30T11:00:00Z',registrationOverride:'open',planningInProgress:false,status:'draft',formatConfig:'',importedKampplan:''};
 const published=new URLSearchParams(location.search).get('published')==='1';
-const plan=[{A:'16:00',B:'16:25',C:'1',D:'Synthetic Member',E:'Partner One',F:'Opponent One',G:'Opponent Two'},{A:'16:30',B:'16:55',C:'1',D:'Other One',E:'Other Two',F:'Other Three',G:'Other Four'},{A:'17:00',B:'17:25',C:'1',D:'Synthetic Member',E:'Other One',F:'Partner One',G:'Opponent One'}];
+const plan=[{A:'15:05',B:'15:40',C:'1',D:'Synthetic Member',E:'Partner One',F:'Opponent One',G:'Opponent Two'},{A:'15:45',B:'16:20',C:'1',D:'Other One',E:'Other Two',F:'Other Three',G:'Other Four'},{A:'16:25',B:'17:00',C:'1',D:'Synthetic Member',E:'Other One',F:'Partner One',G:'Opponent One'}];
 const schedule=buildPlaySchedule(defaultCourtOrder,defaultPlayTimes);
 window.actions=[];
 function state(slug){const tournament=slug==='nytaarsturnering';const signup=JSON.parse(sessionStorage.getItem('signup')??'null');
 return {authenticated:true,user,event:{...event,id:tournament?200:100},arrangements,arrangement:arrangements[tournament?1:0],
 ...schedule,isOpen:true,canWithdraw:signup?.status==='active',signup:tournament?signup:{id:null,status:'not_registered',nHours:0,szPossible:[]},
-tournamentConfig:{firstStart:'16:00',endTime:'17:30',courts:[1,2]},rounds:[{startTime:'16:00',endTime:'16:25'},{startTime:'16:30',endTime:'16:55'},{startTime:'17:00',endTime:'17:25'}],
+tournamentConfig:{startTime:'15:00',firstStart:'15:05',endTime:'17:00',roundCount:3,matchMinutes:35,intervalMinutes:5,courts:[1,2]},rounds:[{startTime:'15:05',endTime:'15:40'},{startTime:'15:45',endTime:'16:20'},{startTime:'16:25',endTime:'17:00'}],
 roster:signup?[{...signup,id:1,playerId:1,name:user.name}]:[],players:role==='player'?[]:[user],
 optimizerWeights:algorithmWeightDefaults,optimizerDefaults:algorithmWeightDefaults,optimizerDescriptions:optimizerHelp,optimizerPriorities:defaultOptimizerPriorities,optimizerResources:{cpu:4,seconds:600},forbiddenMemberPairs:[],
 registrationDefaults:{openDays:2,openTime:'06:00',closeDays:1,closeTime:'12:00'},
-calendarDates:[],signups:[],signupHistory:[],importedMatches:[],matches:[],adminMatches:[],registeredMembers:[],requests:[],waitlist:[],names:[],planContacts:[],replacements:[],
+calendarDates:[],signups:[],signupHistory:[],importedMatches:[],matches:[],adminMatches:[],registeredMembers:tournament&&signup?.status==='active'?[{id:2,name:'Z Synthetic'},{id:1,name:user.name}]:[],requests:[],waitlist:[],names:[],planContacts:[],replacements:[],
 ...(tournament&&published?{event:{...event,id:200,status:'published',registrationOverride:'closed'},isOpen:false,canWithdraw:false,allocatedMatches:2,importedMatches:plan,ownMatches:[plan[0],plan[2]]}:{})};}
 window.fetch=async(url,options={})=>{const target=new URL(String(url),location.origin);
 if(target.pathname==='/api/privacy')return Response.json({needsAcknowledgement:false,newsletter:{status:'never'}});
@@ -91,7 +91,12 @@ try {
   assert.equal(await evaluate(`!!document.querySelector('input[name=nHours],input[name=nPossible]')`),false);
   await click('Tilmeld mig');await until(`document.body.innerText.includes('Du er tilmeldt.')`);
   const action=await evaluate('window.actions.at(-1)');assert.equal(action.eventId,200);assert.equal(action.participating,true);assert.equal(action.nHours,undefined);
+  await until(`document.querySelector('.signup-members summary')?.textContent.includes('Se tilmeldte (2)')`);
+  await evaluate(`document.querySelector('.signup-members summary').click()`);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.signup-members li')].map(e=>e.textContent)`),['Synthetic Member','Z Synthetic']);
+  assert.equal(await evaluate(`document.querySelector('.signup-members').getBoundingClientRect().top>[...document.querySelectorAll('button')].find(e=>e.textContent==='Meld afbud').getBoundingClientRect().bottom`),true);
   await click('Meld afbud');await until(`document.body.innerText.includes('Du er ikke tilmeldt.')`);
+  await until(`document.querySelector('.signup-members summary')?.textContent.includes('Se tilmeldte (0)')`);
   await noOverflow();await screenshot('member-desktop');
   await click('Åben Bane Aften');await until(`document.querySelector('.member-brand p')?.textContent==='Åben Bane Aften'`);
   await click('Event');await click('Åbn Nytårsturnering');await until(`document.querySelector('.member-brand p')?.textContent==='Nytårsturnering'`);
@@ -104,7 +109,18 @@ try {
       await click('Admin');await click('Kampplan Admin');await until(`document.body.innerText.includes('Kun double.')`);
       await noOverflow();await screenshot(role+'-optimizer-mobile');
       await click('Admin');await click('Opsætning');await until(`!!document.querySelector('input[name=courts]')`);
-      assert.equal(await evaluate(`document.querySelector('input[name=firstStart]').value`),'16:00');
+      assert.equal(await evaluate(`document.querySelector('input[name=startTime]').value`),'15:00');
+      const setField=async(name,value)=>{
+        await evaluate(`(()=>{const input=document.querySelector('input[name=${name}]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(String(value))});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      };
+      await setField('matchMinutes',20);await setField('intervalMinutes',10);await setField('roundCount',4);
+      await until(`document.body.innerText.includes('16:40–17:00')`);
+      assert.equal(await evaluate(`document.querySelector('input[name=roundCount]').value`),'4');
+      await setField('endTime','16:59');
+      await until(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Gem turnerings'))?.disabled`);
+      await setField('endTime','17:00');
+      await until(`![...document.querySelectorAll('button')].find(b=>b.textContent.includes('Gem turnerings'))?.disabled`);
+      assert.equal(await evaluate(`(()=>{const form=document.querySelector('input[name=startTime]').closest('form');const panel=form.closest('[role=tabpanel]');const tabs=panel.parentElement.querySelector('[role=tablist]');return tabs.getBoundingClientRect().bottom<=form.getBoundingClientRect().top;})()`),true,'wrapped Admin tabs must not overlap the setup form');
       await noOverflow();await screenshot(role+'-setup-mobile');
     }
     if(role==='superadmin'){

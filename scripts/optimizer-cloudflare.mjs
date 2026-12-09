@@ -4,7 +4,9 @@ import {randomBytes} from 'node:crypto';
 import {join, resolve, delimiter} from 'node:path';
 import assert from 'node:assert/strict';
 import {algorithmWeightDefaults, scoreMatch, validateProposal} from '../lib/optimizer.ts';
+import {assertFormatResult} from '../lib/match-format.ts';
 
+async function main() {
 const mode = process.argv[2];
 if (!['deploy','check','connect'].includes(mode)) throw new Error('Use deploy, check or connect');
 const config = 'optimizer-cloudflare/wrangler.jsonc';
@@ -73,10 +75,24 @@ if (mode === 'deploy') {
   const repeatedPlan = validateProposal(repeatedResult.matches,repeatedInput);
   assert.equal(repeatedResult.score,176);
   assert.equal(repeatedResult.score,repeatedPlan.reduce((total,m)=>total+scoreMatch(m,repeatedInput,repeatedPlan).score,0));
+  const starts=['15:10','15:40','16:10','16:40'];
+  const tournamentInput={...input,format:'new_year',tournamentTiming:{roundCount:4,matchMinutes:20,intervalMinutes:10},players:input.players.map(p=>({...p,cr:5,requestedHours:3,availability:starts})),
+    slots:starts.map(startTime=>({court:1,startTime})),locked:[],optimizerResources:{cpu:1,seconds:10}};
+  const tournamentReply=await fetch(`${url}/solve`,{method:'POST',headers,body:JSON.stringify(tournamentInput),signal:AbortSignal.timeout(60000)});
+  assert.equal(tournamentReply.status,200,`Container tournament check returned ${tournamentReply.status}`);
+  const tournamentResult=await tournamentReply.json();
+  assertFormatResult(tournamentInput,tournamentResult);
+  assert.equal(tournamentResult.priorityProtocol,1);
+  assert.equal(tournamentResult.allocatedMatches,3);
+  const tournamentPlan=validateProposal(tournamentResult.matches,{...tournamentInput,equalMatchCount:3});
+  assert.equal(tournamentResult.score,tournamentPlan.reduce((sum,m)=>sum+scoreMatch(m,tournamentInput,tournamentPlan).score,0));
   assert.equal((await fetch(`${url}/health`)).status,401);
-  console.log('Production optimizer verified: authenticated Linux solver, CR factors, spouse constraints and score exception, unauthorized access rejected. No database changes.');
+  console.log('Production optimizer verified: authenticated Linux solver, CR factors, spouse constraints, score exception and configurable tournament timing format protocol 3; unauthorized access rejected. Synthetic input only. No database changes.');
   if (mode === 'connect') {
     wrangler(['secret','bulk','--config','wrangler.jsonc'],JSON.stringify({OPTIMIZER_URL:url,OPTIMIZER_API_KEY:key}));
     console.log('aabenbaneaften connected to the verified optimizer.');
   }
 }
+}
+
+main().catch(error=>{console.error(error instanceof Error?error.message:'Optimizer command failed.');process.exitCode=1;});

@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, openSync, closeSync, unlinkSync, readdirSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import {verifyExport,verifyLiveExport} from './privacy-backup-lib.mjs';
+import {waitForOptimizerCheck} from './optimizer-rollout-check.mjs';
 
 const check = process.argv.includes('--check');
 const full = process.argv.includes('--with-optimizer');
@@ -25,7 +26,7 @@ try {
   console.error(`Release blocked by ${lock}.${owner ? ` Owner: ${owner}` : ' This older lock has no owner information.'}\nCheck for an active deployment before removing this file. An interrupted release may have left it behind. No release steps were started.`);
   process.exit(1);
 }
-async function run(script, args = [], output) {
+async function run(script, args = [], output, timeoutMs = 900000) {
   const logFile = output ?? `.data/releases/step-${Date.now()}-${script.replace(/[^a-zA-Z0-9-]/g, '_')}.log`;
   console.log(`Running ${script} ${args.join(' ')}`);
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
@@ -41,10 +42,10 @@ async function run(script, args = [], output) {
     const heartbeat = setInterval(() => console.log(`Still running (${Math.round((Date.now() - started) / 1000)}s): ${script} ${args.join(' ')}`), 30000);
     const timeout = setTimeout(() => {
       timedOut = true;
-      console.error(`Timeout after 15 minutes: ${script} ${args.join(' ')}`);
+      console.error(`Timeout after ${timeoutMs / 60000} minutes: ${script} ${args.join(' ')}`);
       if (process.platform === 'win32') spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 });
       else child.kill('SIGKILL');
-    }, 900000);
+    }, timeoutMs);
     const cleanup = () => { clearInterval(heartbeat); clearTimeout(timeout); };
     child.once('error', error => { cleanup(); reject(error); });
     child.once('close', (code, signal) => {
@@ -69,7 +70,9 @@ try {
   const id = randomUUID();
   writeFileSync('lib/release-info.json', JSON.stringify({ id }) + '\n');
   await run(adapter, ['build']);
-  await run('--test', ['--test-concurrency=1', ...readdirSync('tests').filter(f => f.endsWith('.test.mjs')).map(f => `tests/${f}`)]);
+  // Isolated D1 suites run serially and together can exceed the normal step limit.
+  // Bound individual tests as well, so a stuck test cannot consume the full budget.
+  await run('--test', ['--test-concurrency=1', '--test-timeout=180000', ...readdirSync('tests').filter(f => f.endsWith('.test.mjs')).map(f => `tests/${f}`)], undefined, 2700000);
   if (check) {
     console.log('Release check passed. No production commands executed.');
   } else {
@@ -84,15 +87,7 @@ try {
     verifyLiveExport(directory+'/database.sql',directory+'/after-migration.sql');
     if (full) {
       await run('scripts/optimizer-cloudflare.mjs', ['deploy']);
-      const deadline = Date.now() + waitMinutes * 60000;
-      for (;;) {
-        try { await run('scripts/optimizer-cloudflare.mjs', ['check']); break; }
-        catch (error) {
-          if (Date.now() >= deadline) throw error;
-          console.log('Waiting 30 seconds for the optimizer rollout...');
-          await new Promise(resolve => setTimeout(resolve, 30000));
-        }
-      }
+      await waitForOptimizerCheck(()=>run('scripts/optimizer-cloudflare.mjs', ['check']),waitMinutes);
       await run('scripts/optimizer-cloudflare.mjs', ['connect']);
     }
     await run('scripts/deploy-superadmin.mjs', ['apply', ...adminArgs]);
@@ -108,7 +103,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 3000));
     }
     if (!verified) throw new Error(`Deployment health check failed. Backup: ${directory}/database.sql. Inspect Cloudflare before retrying; no automatic database rollback.`);
-    if (full) await run('scripts/optimizer-cloudflare.mjs', ['check']);
+    if (full) await waitForOptimizerCheck(()=>run('scripts/optimizer-cloudflare.mjs', ['check']),waitMinutes);
     writeFileSync(`${directory}/receipt.json`, JSON.stringify({ id, verifiedAt: new Date().toISOString() }, null, 2));
     console.log(`Published and verified: https://aabenbaneaften.dk (backup: ${directory}/database.sql)`);
   }

@@ -11,9 +11,10 @@ public record Round(string Date, HistoryMatch[] Matches);
 public record Weights(int FactorMatchDifference = 40, int FactorSameTeamLastWeek = 20, int FactorSameTeam3Weeks = 10, int FactorOpponentLastWeek = 5, int FactorDoubleSameSex = 5, int FactorSingle = 10, int Factor3OfAKind = 30, int FactorAge = 0, int FactorSameTeamDifference = 15, int FactorDistanceSameTeamA = 2, int FactorOpponentThisWeek = 5);
 public record OptimizerResources(int Cpu = 4, int Seconds = 600);
 public record OptimizerPriority(string Id, bool? Enabled);
-public record Input(Player[] Players, Slot[] Slots, Round[] History, Match[] Locked, Weights Weights, OptimizerResources? OptimizerResources = null, string[][]? ForbiddenMemberPairs = null, OptimizerPriority[]? OptimizerPriorities = null, string? Format = null);
+public record TournamentTiming(int RoundCount = 3, int MatchMinutes = 35, int IntervalMinutes = 5);
+public record Input(Player[] Players, Slot[] Slots, Round[] History, Match[] Locked, Weights Weights, OptimizerResources? OptimizerResources = null, string[][]? ForbiddenMemberPairs = null, OptimizerPriority[]? OptimizerPriorities = null, string? Format = null, TournamentTiming? TournamentTiming = null);
 public record Stage(string Name, long Value, string Status);
-public record Result(Match[] Matches, string Status, Stage[] Stages, long Score, double Seconds, int PriorityProtocol = 1, int FormatProtocol = 1, int? AllocatedMatches = null, bool FallbackFromThreeInfeasible = false);
+public record Result(Match[] Matches, string Status, Stage[] Stages, long Score, double Seconds, int PriorityProtocol = 1, int FormatProtocol = 3, int? AllocatedMatches = null, bool FallbackFromThreeInfeasible = false);
 public sealed class InfeasiblePlanException(string message) : ArgumentException(message);
 
 public static class Scheduler
@@ -65,7 +66,11 @@ public static class Scheduler
             throw new ArgumentException("Ufuldstændige beregningsdata.");
         var players = input.Players;
         bool tournament=input.Format=="new_year";
-        int matchMinutes=tournament?25:60,changeover=tournament?5:0,maxRest=tournament?35:30;
+        var timing=input.TournamentTiming??new TournamentTiming();
+        if(tournament&&(timing.RoundCount is < 2 or > 32||timing.MatchMinutes is < 1 or > 240||timing.IntervalMinutes is < 0 or > 60))
+            throw new ArgumentException("Ugyldigt antal runder, spilletid eller opvarmnings-/skiftetid.");
+        int matchMinutes=tournament?timing.MatchMinutes:60,changeover=tournament?timing.IntervalMinutes:0,
+            maxRest=tournament?timing.MatchMinutes+2*timing.IntervalMinutes:30;
         int occupiedMinutes=matchMinutes+changeover;
         if (input.ForbiddenMemberPairs is { } pairs && (pairs.Length > 1000 || pairs.Any(pair => pair is null || pair.Length != 2 || pair.Any(string.IsNullOrWhiteSpace) || pair[0] == pair[1])))
             throw new ArgumentException("Ugyldige spillerpar.");
@@ -74,10 +79,10 @@ public static class Scheduler
         var w = input.Weights;
         if(tournament) {
             var starts=input.Slots.Select(s=>Minutes(s.StartTime)).Distinct().Order().ToArray();
-            if(starts.Length!=3||starts[1]-starts[0]!=30||starts[2]-starts[1]!=30||starts[2]+25>=1440||input.History.Length!=0)
-                throw new ArgumentException("Turneringen kræver tre runder med 30 minutters mellemrum og ingen fælles historik.");
-            if(players.Any(p=>p.RequestedHours!=3||p.Availability is null||p.Availability.Distinct().Count()!=3||p.Availability.Any(time=>!input.Slots.Any(s=>s.StartTime==time))))
-                throw new ArgumentException("En turneringsdeltager skal være til rådighed i alle tre runder.");
+            if(starts.Length!=timing.RoundCount||starts.Skip(1).Where((time,index)=>time-starts[index]!=matchMinutes+changeover).Any()||starts[^1]+matchMinutes>=1440||input.History.Length!=0)
+                throw new ArgumentException("Turneringens runder skal følge de angivne spilletider uden fælles historik.");
+            if(players.Any(p=>p.RequestedHours!=Math.Min(3,timing.RoundCount)||p.Availability is null||p.Availability.Distinct().Count()!=timing.RoundCount||p.Availability.Any(time=>!input.Slots.Any(s=>s.StartTime==time))))
+                throw new ArgumentException("En turneringsdeltager skal være til rådighed i alle runder.");
         }
         if (new[] {w.FactorOpponentThisWeek, w.FactorDistanceSameTeamA, w.FactorMatchDifference, w.FactorSameTeamDifference, w.FactorSameTeamLastWeek, w.FactorSameTeam3Weeks, w.FactorOpponentLastWeek, w.FactorDoubleSameSex, w.FactorSingle, w.Factor3OfAKind, w.FactorAge}.Any(v => Math.Abs((long)v) > 1_000_000))
             throw new ArgumentException("Ugyldige vægte.");
